@@ -361,12 +361,37 @@ pub(super) fn finish_factored(
         return Ok(None);
     };
     let base_e = unit_base_scale(&f.unit).map_or_else(|| Expr::int(2), |(b, _)| rat_expr(&b));
+    let disc_detail = quad_disc_detail(&f)?;
+    let mut result = finish(current, var, ivs, f.guards)?;
+    if let (Some(detail), Some(out)) = (disc_detail, &mut result) {
+        out.step.detail = Some(detail);
+        return Ok(result);
+    }
     Ok(with_calc(
-        finish(current, var, ivs, f.guards)?,
+        result,
         problem,
         current,
         Expr::pow(base_e, Expr::Symbol(var.clone())),
     ))
+}
+
+fn quad_disc_detail(f: &FactoredExp) -> Result<Option<crate::ast::StepDetail>, Unsupported> {
+    if f.p_num.degree() != Some(0)
+        || f.p_den.degree() != Some(0)
+        || f.e_den.degree() != Some(0)
+        || f.e_num.degree() != Some(2)
+    {
+        return Ok(None);
+    }
+    let [c, b, a] = [0, 1, 2].map(|i| rat_expr(&f.e_num.coeff(i)));
+    let disc = Expr::add(vec![
+        Expr::pow(b, Expr::int(2)),
+        Expr::mul(vec![Expr::int(-4), a, c]),
+    ]);
+    let value = canon(&disc)?;
+    Ok(Some(super::super::m4_complex_steps::calculation_chain(
+        vec![disc, value],
+    )))
 }
 
 fn eval_factored_ivs(

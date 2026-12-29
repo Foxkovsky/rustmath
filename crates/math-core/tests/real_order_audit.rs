@@ -272,3 +272,76 @@ fn neq_real_order_inequalities_solve_and_verify() {
         }
     }
 }
+
+fn assert_real_order_case(src: &str, expected: &str, expect_exp_eq_method: bool) {
+    let node = parse_protocol(src).unwrap_or_else(|e| panic!("parse {src}: {e:?}"));
+    let expr = to_expr(&node).unwrap_or_else(|e| panic!("convert {src}: {e:?}"));
+    let (sol, rep) =
+        solve_with_report(&expr, &Opts::default()).unwrap_or_else(|e| panic!("solve {src}: {e:?}"));
+    assert!(rep.passed(), "verify failed for {src}: {rep:?}");
+    assert_eq!(sol.confidence, Confidence::Proved, "{src}");
+    assert!(
+        matches!(
+            sol.steps.last().unwrap().obligation,
+            Obligation::RealOrder(_)
+        ),
+        "expected RealOrder for {src}: {:?}",
+        sol.steps
+    );
+    if expect_exp_eq_method {
+        assert_eq!(sol.method, math_core::ast::MethodId::ExponentialEqStandard);
+    }
+    match (&sol.answer, expected) {
+        (Answer::NoSolution { .. }, "NoSolution") => {}
+        (Answer::IntervalSet { intervals, .. }, exp) => {
+            let got = intervals
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(" ∪ ");
+            assert_eq!(got, exp, "{src}");
+        }
+        (other, exp) => panic!("{src}: expected {exp}, got {other:?}"),
+    }
+}
+
+#[test]
+fn retired_exp_inequalities_and_equations_use_real_order() {
+    let cases = [
+        ("{-6*2^x+4^x+8<0}", "(1, 2)", false),
+        ("{2^(x+2)+4^x-12>0}", "(1, +inf)", false),
+        ("{(x^2-1)*3^(2*x)>=0}", "(-inf, -1] ∪ [1, +inf)", false),
+        (
+            "{4^(3*x^2+x)-8=2*8^(x^2+frac({x},{3}))}",
+            "[-1, -1] ∪ [2/3, 2/3]",
+            true,
+        ),
+        ("{4^x-2*2^x+2<0}", "NoSolution", false),
+        ("{4^x-4*2^x+4<0}", "NoSolution", false),
+        ("{(x^2+1)*2^x<=0}", "NoSolution", false),
+        ("{(x-1)^2*2^x<=0}", "[1, 1]", false),
+        ("{(x-1)^2*2^x>0}", "(-inf, 1) ∪ (1, +inf)", false),
+        ("{2^(frac({1},{x}))>=1}", "(0, +inf)", false),
+        ("{(frac({1},{2}))^(frac({1},{x}))<=1}", "(0, +inf)", false),
+        (
+            "{2^(frac({1},{x}))*3^(frac({1},{x}))>1}",
+            "(0, +inf)",
+            false,
+        ),
+        (
+            "{2^(frac({1},{x}))!=2}",
+            "(-inf, 0) ∪ (0, 1) ∪ (1, +inf)",
+            false,
+        ),
+        ("{root2({3})*4^x<=root2({2})*9^x}", "[1/4, +inf)", false),
+        (
+            "{root2({3})*4^(frac({1},{x}))<=root2({2})*9^(frac({1},{x}))}",
+            "(0, 4]",
+            false,
+        ),
+        ("{-root2({3})*4^x<=root2({2})*9^x}", "(-inf, +inf)", false),
+    ];
+    for (src, expected, expect_exp_eq_method) in cases {
+        assert_real_order_case(src, expected, expect_exp_eq_method);
+    }
+}

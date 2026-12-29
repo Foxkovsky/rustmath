@@ -207,6 +207,22 @@ fn equation_target(input: &Expr, opts: &Opts) -> Option<SymbolId> {
     (!opts.target_var().is_some_and(|t| t != &var)).then_some(var)
 }
 
+fn has_const_base_var_exp(expr: &Expr, var: &SymbolId) -> bool {
+    match expr {
+        Expr::Pow(b, e) if !b.free_symbols().contains(var) && e.free_symbols().contains(var) => {
+            true
+        }
+        _ => expr.any_child(|c| has_const_base_var_exp(c, var)),
+    }
+}
+
+fn has_log(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Func(FuncKind::Ln | FuncKind::Log10 | FuncKind::Log, _)
+    ) || expr.any_child(has_log)
+}
+
 fn equation_domain(input: &Expr, var: &SymbolId) -> Domain {
     let mut guards = expression_guards(input, var);
     constant_bases(input, &mut guards);
@@ -245,6 +261,8 @@ pub(super) fn solve_equation(
     };
     let method = if super::classify_helpers::contains_any_radical(input) {
         MethodId::RadicalEqIsolateSquare
+    } else if !has_log(input) && has_const_base_var_exp(input, &var) {
+        MethodId::ExponentialEqStandard
     } else {
         MethodId::InequalitySignChart
     };

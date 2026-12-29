@@ -1,5 +1,4 @@
-//! Independent TCB verification for rational-arg log, log-sum, common-base exponential
-//! product, and exponential-factored polynomial inequalities.
+//! Independent TCB verification for rational-arg log and log-sum inequalities.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
@@ -9,11 +8,11 @@ use crate::canon::surd::QuadSurd;
 use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
-use super::exp_common_verify::{common_base_exp, flatten_signed};
+use super::exp_common_verify::flatten_signed;
 use super::solution::difference_expr;
 use super::{eval, exact_eval, interval_scan, rational_eval, sturm};
 
-/// Adds shape-specific critical points for extended exponential/logarithmic shapes.
+/// Adds shape-specific critical points for extended logarithmic shapes.
 pub(crate) fn add_boundaries(left: &Expr, right: &Expr, var: &SymbolId, out: &mut Vec<QuadSurd>) {
     if let Some((args, diff)) = parse_log_sum_shape(left, right) {
         for a in &args {
@@ -22,24 +21,12 @@ pub(crate) fn add_boundaries(left: &Expr, right: &Expr, var: &SymbolId, out: &mu
         add_rat_roots(&diff, var, out);
         return;
     }
-    if let Some((_, diff, denoms)) = common_base_exp(left, right, var) {
-        add_poly_roots(&diff.0, out);
-        add_poly_roots(&diff.1, out);
-        for d in denoms {
-            add_poly_roots(&d, out);
-        }
-        return;
-    }
-    if let Some(poly) = exp_factored_poly(left, right, var) {
-        add_poly_roots(&poly, out);
-        return;
-    }
     if !add_rat_log_boundaries(left, right, var, out) {
         let _ = add_rat_log_boundaries(right, left, var, out);
     }
 }
 
-/// Checks Sturm root completeness for extended exponential/logarithmic shapes.
+/// Checks Sturm root completeness for extended logarithmic shapes.
 pub(crate) fn is_complete(
     left: &Expr,
     right: &Expr,
@@ -50,49 +37,17 @@ pub(crate) fn is_complete(
         return args.iter().all(|a| covered_rat(a, var, critical))
             && covered_rat_or_zero(&diff, var, critical);
     }
-    if let Some((_, (num, den), denoms)) = common_base_exp(left, right, var) {
-        return (num.is_zero() || poly_covered(&num, critical))
-            && poly_covered(&den, critical)
-            && denoms.iter().all(|d| poly_covered(d, critical));
-    }
-    if let Some(poly) = exp_factored_poly(left, right, var) {
-        return poly_covered(&poly, critical);
-    }
     rat_log_complete(left, right, var, critical) || rat_log_complete(right, left, var, critical)
 }
 
-/// Evaluates exact sign of `left - right` at `point` for extended exp/log shapes.
+/// Evaluates exact sign of `left - right` at `point` for extended log shapes.
 pub(crate) fn sign_at(
     left: &Expr,
     right: &Expr,
     var: &SymbolId,
     point: &QuadSurd,
 ) -> Option<Ordering> {
-    if let Some(ord) = log_sum_sign(left, right, var, point) {
-        return Some(ord);
-    }
-    if let Some((base_ord, (num, den), denoms)) = common_base_exp(left, right, var) {
-        for d in &denoms {
-            if d.eval_surd(point).ok()?.is_zero() {
-                return None;
-            }
-        }
-        let dv = den.eval_surd(point).ok()?;
-        if dv.is_zero() {
-            return None;
-        }
-        let nv = num.eval_surd(point).ok()?;
-        let rel = nv.checked_div(&dv).ok()?.sign_real().ok()?;
-        return Some(if base_ord == Ordering::Greater {
-            rel
-        } else {
-            rel.reverse()
-        });
-    }
-    if let Some(poly) = exp_factored_poly(left, right, var) {
-        return poly.eval_surd(point).ok()?.sign_real().ok();
-    }
-    None
+    log_sum_sign(left, right, var, point)
 }
 
 fn add_rat_log_boundaries(
@@ -226,81 +181,6 @@ fn parse_log_sum_parts(
         v.b().is_zero().then_some(v)?
     };
     Some((base, pos, neg, bound))
-}
-
-fn exp_factored_poly(left: &Expr, right: &Expr, var: &SymbolId) -> Option<UniPoly> {
-    let mut terms = Vec::new();
-    flatten_signed(left, 1, &mut terms);
-    flatten_signed(right, -1, &mut terms);
-    let mut common: Option<(Rat, Rat)> = None;
-    let mut poly_terms = Vec::new();
-    for (sign, term) in terms {
-        if matches!(term, Expr::Int(v) if v.is_zero()) {
-            continue;
-        }
-        let (base_r, slope, part) = split_poly_exp(term, var)?;
-        if let Some((ref cb, ref cs)) = common {
-            if *cb != base_r || *cs != slope {
-                return None;
-            }
-        } else {
-            common = Some((base_r, slope));
-        }
-        poly_terms.push(if sign < 0 {
-            Expr::mul(vec![Expr::int(-1), part])
-        } else {
-            part
-        });
-    }
-    common?;
-    let poly = UniPoly::from_expr(&Expr::add(poly_terms), var).ok()??;
-    poly.degree().is_some_and(|d| d >= 1).then_some(poly)
-}
-
-fn split_poly_exp(term: &Expr, var: &SymbolId) -> Option<(Rat, Rat, Expr)> {
-    let items = match term {
-        Expr::Mul(v) => v.as_slice(),
-        o => core::slice::from_ref(o),
-    };
-    let (mut pow, mut rest) = (None, Vec::new());
-    for f in items {
-        if let Expr::Pow(b, e) = f
-            && exact_eval::valid_exp_base(b)
-            && e.free_symbols().contains(var)
-            && pow.is_none()
-        {
-            pow = Some((b.as_ref(), e.as_ref()));
-        } else {
-            rest.push(f.clone());
-        }
-    }
-    let (base, exp) = pow?;
-    let base_r = exact_eval::constant_rational(base)?;
-    let ep = UniPoly::from_expr(exp, var).ok()??;
-    if ep.degree() != Some(1) {
-        return None;
-    }
-    let (slope, shift) = (ep.coeff(1), ep.coeff(0));
-    if !shift.is_zero() {
-        let si = shift
-            .is_integer()
-            .then(|| shift.numer().to_i64())
-            .flatten()?;
-        let si32 = i32::try_from(si).ok().filter(|n| n.unsigned_abs() <= 16)?;
-        let scale = base_r.checked_pow(si32).ok()?;
-        rest.push(if scale.is_integer() {
-            Expr::Int(scale.numer())
-        } else {
-            Expr::Rat(scale)
-        });
-    }
-    let part = match rest.len() {
-        0 => Expr::int(1),
-        1 => rest.remove(0),
-        _ => Expr::mul(rest),
-    };
-    UniPoly::from_expr(&part, var).ok()??;
-    Some((base_r, slope, part))
 }
 
 fn add_rat_roots(expr: &Expr, var: &SymbolId, out: &mut Vec<QuadSurd>) {

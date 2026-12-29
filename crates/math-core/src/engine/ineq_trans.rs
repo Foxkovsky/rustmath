@@ -172,7 +172,7 @@ fn exponential(
         return Ok(None);
     }
     let Some(poly) = UniPoly::from_expr(exponent, var)? else {
-        return super::ineq_exp_prod::exp_product_or_factored(current, problem, var);
+        return Ok(None);
     };
     let Some(value) = const_surd(constant) else {
         return Ok(None);
@@ -408,22 +408,16 @@ pub(crate) fn transcendental_solve(
     if let Some(out) = super::ineq_outer_log::solve_outer_log(current, problem, var)? {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_exp_subst::solve_exp_subst(current, problem, var)? {
-        return Ok(Some(out));
-    }
-    if let Some(out) = super::ineq_trans_quad::quad_exp_ineq(current, problem, var)? {
-        return Ok(Some(out));
-    }
-    if let Some(out) = super::ineq_exp_v43::solve_exp_v43(current, problem, var)? {
-        return Ok(Some(out));
-    }
-    if let Some(out) = super::ineq_exp_prod::exp_product_or_factored(current, problem, var)? {
-        return Ok(Some(out));
-    }
     if let Some(out) = super::ineq_surd_linear::solve_surd_ineq(current, problem, var)? {
         return Ok(Some(out));
     }
     if !log && let Some(out) = super::ineq_real::solve(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::ineq_exp_subst::solve_exp_subst(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::ineq_exp_v43::solve_exp_v43(current, problem, var)? {
         return Ok(Some(out));
     }
     super::ineq_exp_log_ext::solve_exp_log_ext(current, problem, var)

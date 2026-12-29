@@ -326,10 +326,15 @@ fn regression_soundness_and_symbolic_cases() {
         &abs_sqrt.answer,
         Answer::IntervalSet { intervals, .. } if intervals.as_slice() == [pt0, pt1]
     ));
-    assert_eq!(
-        solve(&expr("{2^x=2^x}"), &Opts::new()).unwrap_err(),
-        Unsupported::OutOfScope("transcendental_identity")
-    );
+    let exp_id = solve(&expr("{2^x=2^x}"), &Opts::new()).unwrap();
+    assert!(math_core::verify::verify(&exp_id).passed());
+    assert!(matches!(
+        &exp_id.answer,
+        Answer::IntervalSet { intervals, .. }
+            if intervals.len() == 1
+                && *intervals[0].lower() == math_core::ast::Bound::neg_inf()
+                && *intervals[0].upper() == math_core::ast::Bound::pos_inf()
+    ));
 }
 
 #[test]

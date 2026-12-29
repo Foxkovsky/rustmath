@@ -5,7 +5,7 @@ use super::super::{Budget, Cover, Error, Form, Fraction, Item, Q, Result};
 use super::alg::{copy_alg, strict_const};
 use math_kernel::op;
 
-const MAX_FACTORED_LEN: usize = 64;
+pub(super) const MAX_FACTORED_LEN: usize = 64;
 
 #[derive(Debug)]
 pub(in crate::lower) struct Factored {
@@ -14,6 +14,7 @@ pub(in crate::lower) struct Factored {
     pub(super) den: Vec<(Item, bool)>,
     pub(super) guards: Vec<Item>,
     pub(super) invalid: bool,
+    pub(super) exact: bool,
 }
 
 fn copy_factor(item: &Item, b: &mut Budget) -> Result<Item> {
@@ -70,6 +71,7 @@ impl Factored {
             den: copy_pairs(&self.den, b)?,
             guards: copy_list(&self.guards, b)?,
             invalid: self.invalid,
+            exact: self.exact,
         })
     }
 
@@ -78,21 +80,22 @@ impl Factored {
             return f.duplicate(b);
         }
         if let Some(c) = strict_const(item, b)? {
-            if c.is_zero() {
-                return Ok(Self {
-                    sign: 0,
-                    num: Vec::new(),
-                    den: Vec::new(),
-                    guards: Vec::new(),
-                    invalid: false,
-                });
-            }
+            let (sign, num) = if c.is_zero() {
+                (0, Vec::new())
+            } else if c.is_one() {
+                (1, Vec::new())
+            } else if c == Q::from(-1) {
+                (-1, Vec::new())
+            } else {
+                (1, vec![(copy_factor(item, b)?, false)])
+            };
             return Ok(Self {
-                sign: if c.sign().is_lt() { -1 } else { 1 },
-                num: Vec::new(),
+                sign,
+                num,
                 den: Vec::new(),
                 guards: Vec::new(),
                 invalid: false,
+                exact: true,
             });
         }
         Ok(Self {
@@ -101,6 +104,7 @@ impl Factored {
             den: Vec::new(),
             guards: Vec::new(),
             invalid: false,
+            exact: true,
         })
     }
 
@@ -115,6 +119,7 @@ impl Factored {
         let div = name == op::DIV;
         if div && d.sign == 0 {
             a.invalid = true;
+            a.exact = false;
             return Ok(a);
         }
         if div {
@@ -125,6 +130,7 @@ impl Factored {
         }
         a.invalid |= d.invalid;
         a.sign *= d.sign;
+        a.exact &= d.exact;
         a.num.extend(d.num);
         a.den.extend(d.den);
         a.guards.extend(d.guards);
@@ -134,12 +140,25 @@ impl Factored {
         Ok(a)
     }
 
+    pub(in crate::lower) fn try_add_sub(
+        cover: &mut Cover,
+        name: &str,
+        lhs: &Item,
+        rhs: &Item,
+        b: &mut Budget,
+    ) -> Result<Option<Self>> {
+        super::factored_add::try_add_sub(cover, name, lhs, rhs, b)
+    }
+
     pub(in crate::lower) fn negate(mut self) -> Self {
         self.sign = -self.sign;
         self
     }
 
     pub(in crate::lower) fn int_power(mut self, k: i64, b: &mut Budget) -> Result<Self> {
+        if k != 1 {
+            self.exact = false;
+        }
         if k == 0 {
             if self.sign == 0 {
                 self.invalid = true;
@@ -217,6 +236,9 @@ impl Factored {
             && is_zero(a, b)?
         {
             return f.cuts(cover, b);
+        }
+        if let Some(diff) = Self::try_add_sub(cover, op::SUB, a, d, b)? {
+            return diff.cuts(cover, b);
         }
         // Comparing two non-zero items involving Factored: only exact constant-zero RHS supported.
         let _ = (Fraction::constant(Q::zero()), op::MUL);

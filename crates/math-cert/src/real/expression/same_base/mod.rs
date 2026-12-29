@@ -26,8 +26,8 @@ pub(in crate::real) struct SameBase {
     pub(super) base_num: P,
     pub(super) base_den: P,
     pub(super) index: u32,
-    pos: Option<Branch>,
-    neg: Option<Branch>,
+    pub(super) pos: Option<Branch>,
+    pub(super) neg: Option<Branch>,
     pub(super) zero: Option<Q>,
     pub(super) valid: Vec<bool>,
 }

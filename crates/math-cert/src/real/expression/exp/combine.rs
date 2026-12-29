@@ -13,6 +13,19 @@ use super::poly::{
 use super::{Exp, Factored};
 use crate::poly_q;
 
+fn make_exp(scale: (Q, Value), ratio: (Q, Value), num: Vec<Q>, valid: Vec<bool>) -> Exp {
+    Exp {
+        scale_base: scale.0,
+        scale_exp: Box::new(scale.1),
+        ratio_base: ratio.0,
+        ratio_exp: Box::new(ratio.1),
+        num,
+        den: vec![Q::one()],
+        guards: Vec::new(),
+        valid,
+    }
+}
+
 pub(super) fn combine(
     op: Op,
     lhs: &Value,
@@ -25,6 +38,11 @@ pub(super) fn combine(
             return Ok(Value::Factored(Box::new(Factored::combine(
                 op, lhs, rhs, line, m,
             )?)));
+        }
+        if matches!(op, Op::Add | Op::Subtract)
+            && let Some(f) = Factored::try_add_sub(op, lhs, rhs, line, m)?
+        {
+            return Ok(Value::Factored(Box::new(f)));
         }
         return Err(CertError::UnsupportedOperator);
     }
@@ -56,6 +74,11 @@ pub(super) fn combine(
             op, lhs, rhs, line, m,
         )?)));
     }
+    if matches!(op, Op::Add | Op::Subtract)
+        && let Some(f) = Factored::try_add_sub(op, lhs, rhs, line, m)?
+    {
+        return Ok(Value::Factored(Box::new(f)));
+    }
     Err(CertError::UnsupportedOperator)
 }
 
@@ -79,7 +102,7 @@ fn combine_two(
     combine_general_add_sub(op, &mut lhs, &mut rhs, line, m)
 }
 
-fn combine_monomial_mul_div(
+pub(super) fn combine_monomial_mul_div(
     op: Op,
     mut lhs: Exp,
     rhs: Exp,
@@ -118,7 +141,19 @@ fn combine_monomial_mul_div(
     }
     if lhs.scale_base == rhs.scale_base {
         let op_e = if div { Op::Subtract } else { Op::Add };
-        lhs.scale_exp = Box::new(alg_binary(op_e, &lhs.scale_exp, &rhs.scale_exp, line, m)?);
+        let next_exp = alg_binary(op_e, &lhs.scale_exp, &rhs.scale_exp, line, m)?;
+        if let Some(d_const) = alg_constant_value(&next_exp, line, m)?
+            && let Ok((d_int, 1)) = d_const.exponent()
+            && let Some(shift) = rat_pow_checked(&lhs.scale_base, d_int, m)?
+        {
+            let e_def = alg_defined_mask(&next_exp, line, m)?;
+            lhs.valid = intersect_valid(&lhs.valid, &e_def, m)?;
+            lhs.scale_base = Q::one();
+            lhs.scale_exp = Box::new(zero_alg(line));
+            lhs.num = constant(coeff.checked_mul(&shift, m.bits())?);
+            return Ok(Some(lhs.normalize(line, m)?));
+        }
+        lhs.scale_exp = Box::new(next_exp);
         lhs.num = constant(coeff);
         return Ok(Some(lhs.normalize(line, m)?));
     }
@@ -192,46 +227,28 @@ fn combine_monomial_add_sub(
         let l_def = alg_defined_mask(&lhs.scale_exp, line, m)?;
         let r_def = alg_defined_mask(&rhs.scale_exp, line, m)?;
         let valid = intersect_valid(&intersect_valid(&valid, &l_def, m)?, &r_def, m)?;
-        return Ok(Some(Exp {
-            scale_base: Q::one(),
-            scale_exp: Box::new(zero_alg(line)),
-            ratio_base: Q::one(),
-            ratio_exp: Box::new(zero_alg(line)),
-            num: constant(c1.checked_add(&c2, m.bits())?),
-            den: vec![Q::one()],
-            guards: Vec::new(),
+        return Ok(Some(make_exp(
+            (Q::one(), zero_alg(line)),
+            (Q::one(), zero_alg(line)),
+            constant(c1.checked_add(&c2, m.bits())?),
             valid,
-        }));
+        )));
     }
     if rhs.scale_base == Q::one() || lhs.scale_base == Q::one() {
         let (base, exp, dropped, poly) = if rhs.scale_base == Q::one() {
-            (
-                lhs.scale_base,
-                lhs.scale_exp,
-                rhs.scale_exp,
-                poly_q::trim_zeros(vec![c2, c1]),
-            )
+            (lhs.scale_base, lhs.scale_exp, rhs.scale_exp, vec![c2, c1])
         } else {
-            (
-                rhs.scale_base,
-                rhs.scale_exp,
-                lhs.scale_exp,
-                poly_q::trim_zeros(vec![c1, c2]),
-            )
+            (rhs.scale_base, rhs.scale_exp, lhs.scale_exp, vec![c1, c2])
         };
         let d_def = alg_defined_mask(&dropped, line, m)?;
         let valid = intersect_valid(&valid, &d_def, m)?;
         return Ok(Some(
-            Exp {
-                scale_base: Q::one(),
-                scale_exp: Box::new(zero_alg(line)),
-                ratio_base: base,
-                ratio_exp: exp,
-                num: poly,
-                den: vec![Q::one()],
-                guards: Vec::new(),
+            make_exp(
+                (Q::one(), zero_alg(line)),
+                (base, *exp),
+                poly_q::trim_zeros(poly),
                 valid,
-            }
+            )
             .normalize(line, m)?,
         ));
     }
@@ -266,30 +283,22 @@ fn add_same_base_monomials(
         let bits = m.bits();
         let sum_c = c1.checked_mul(&shift, bits)?.checked_add(&c2, bits)?;
         return Ok(Some(
-            Exp {
-                scale_base: rhs.scale_base,
-                scale_exp: rhs.scale_exp,
-                ratio_base: Q::one(),
-                ratio_exp: Box::new(zero_alg(line)),
-                num: constant(sum_c),
-                den: vec![Q::one()],
-                guards: Vec::new(),
+            make_exp(
+                (rhs.scale_base, *rhs.scale_exp),
+                (Q::one(), zero_alg(line)),
+                constant(sum_c),
                 valid,
-            }
+            )
             .normalize(line, m)?,
         ));
     }
     Ok(Some(
-        Exp {
-            scale_base: rhs.scale_base.clone(),
-            scale_exp: rhs.scale_exp,
-            ratio_base: lhs.scale_base,
-            ratio_exp: Box::new(delta),
-            num: poly_q::trim_zeros(vec![c2, c1]),
-            den: vec![Q::one()],
-            guards: Vec::new(),
+        make_exp(
+            (rhs.scale_base.clone(), *rhs.scale_exp),
+            (lhs.scale_base, delta),
+            poly_q::trim_zeros(vec![c2, c1]),
             valid,
-        }
+        )
         .normalize(line, m)?,
     ))
 }
@@ -344,16 +353,12 @@ fn build_diff_base_sum(
         };
         let kq = Q::from_pair(k, 1, bits)?;
         return Ok(Some(
-            Exp {
-                scale_base: prim,
-                scale_exp: Box::new(alg_scale(&common_exp, &kq, line, m)?),
-                ratio_base: Q::one(),
-                ratio_exp: Box::new(zero_alg(line)),
-                num: constant(c1.checked_add(&c2_eff, bits)?),
-                den: vec![Q::one()],
-                guards: Vec::new(),
+            make_exp(
+                (prim, alg_scale(&common_exp, &kq, line, m)?),
+                (Q::one(), zero_alg(line)),
+                constant(c1.checked_add(&c2_eff, bits)?),
                 valid,
-            }
+            )
             .normalize(line, m)?,
         ));
     }
@@ -375,16 +380,12 @@ fn build_diff_base_sum(
         cs[mag] = c2_eff;
         (s1, poly_q::trim_zeros(cs))
     };
-    let mut out = Exp {
-        scale_base: out_scale,
-        scale_exp: Box::new(copy_alg(&common_exp, m)?),
-        ratio_base: prim_rho,
-        ratio_exp: Box::new(common_exp),
+    let mut out = make_exp(
+        (out_scale, copy_alg(&common_exp, m)?),
+        (prim_rho, common_exp),
         num,
-        den: vec![Q::one()],
-        guards: Vec::new(),
         valid,
-    };
+    );
     if !out.normalize_scale(line, m)? {
         return Ok(None);
     }
@@ -402,16 +403,12 @@ fn combine_general_mul_div(
         return Ok(None);
     }
     let make_scale = |e: &Exp, m: &mut Meter<'_>| -> Result<Exp> {
-        Ok(Exp {
-            scale_base: e.scale_base.clone(),
-            scale_exp: Box::new(copy_alg(&e.scale_exp, m)?),
-            ratio_base: Q::one(),
-            ratio_exp: Box::new(zero_alg(line)),
-            num: vec![Q::one()],
-            den: vec![Q::one()],
-            guards: Vec::new(),
-            valid: e.valid.clone(),
-        })
+        Ok(make_exp(
+            (e.scale_base.clone(), copy_alg(&e.scale_exp, m)?),
+            (Q::one(), zero_alg(line)),
+            vec![Q::one()],
+            e.valid.clone(),
+        ))
     };
     let (m1, m2) = (make_scale(&lhs, m)?, make_scale(&rhs, m)?);
     let Some(scale_out) = combine_monomial_mul_div(op, m1, m2, line, m)? else {

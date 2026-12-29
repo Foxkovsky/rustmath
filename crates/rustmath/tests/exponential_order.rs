@@ -156,6 +156,13 @@ fn mixed_factored_and_transcendental_declines_fail_closed() -> Result<()> {
             r"(-\infty,1) \cup [2,\infty)",
         ),
         (r"(2^x-4)(3^x-9)\ge 0", REAL, REAL),
+        (r"x^2\cdot 3^x-3^{x+1}\le 0", REAL, r"[-\sqrt{3},\sqrt{3}]"),
+        (r"x^2\cdot 3^x\le 3^{x+1}", REAL, r"[-\sqrt{3},\sqrt{3}]"),
+        (
+            r"\frac{x^2-1}{x-1}\cdot 2^x-2^{x+1}=0",
+            r"(-\infty,1) \cup (1,\infty)",
+            EMPTY,
+        ),
     ])?;
     let s = Session::default();
     for unsupported in [
@@ -164,6 +171,8 @@ fn mixed_factored_and_transcendental_declines_fail_closed() -> Result<()> {
         r"\frac{2^x-3}{2^x-3}=1",
         r"2^{x+1/2}+2^x=3",
         r"2^x+3^x=5",
+        r"\sqrt{5}\cdot 4^x\le \sqrt{2}\cdot 9^x",
+        r"(x\cdot 2^x)^3-x\cdot 2^x=0",
     ] {
         let b = &mut s.budget();
         assert!(
@@ -171,6 +180,67 @@ fn mixed_factored_and_transcendental_declines_fail_closed() -> Result<()> {
             "transcendental root must decline fail-closed: {unsupported}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn factored_const_power_ratios_and_domain_holes() -> Result<()> {
+    solves(&[
+        (
+            r"\sqrt{3}\cdot 4^x\le \sqrt{2}\cdot 9^x",
+            REAL,
+            r"[\frac{1}{4},\infty)",
+        ),
+        (
+            r"\sqrt{3}\cdot 4^x-\sqrt{2}\cdot 9^x\le 0",
+            REAL,
+            r"[\frac{1}{4},\infty)",
+        ),
+        (r"-\sqrt{3}\cdot 4^x\le \sqrt{2}\cdot 9^x", REAL, REAL),
+        (
+            r"3\cdot\sqrt{3}\cdot 4^x\le 2\cdot\sqrt{2}\cdot 9^x",
+            REAL,
+            r"[\frac{3}{4},\infty)",
+        ),
+        (r"\sqrt{2}\cdot 2^x=8", REAL, r"\{\frac{5}{2}\}"),
+        (r"2^x=\sqrt{8}", REAL, r"\{\frac{3}{2}\}"),
+        (
+            r"\sqrt{3}\cdot 4^{1/x}\le \sqrt{2}\cdot 9^{1/x}",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"(0,4]",
+        ),
+        (
+            r"3\cdot(x\cdot 2^x)-6\cdot(x\cdot 2^x)>0",
+            REAL,
+            r"(-\infty,0)",
+        ),
+        (
+            r"\sqrt{x}\cdot 2^x-\sqrt{x}\cdot 2^x\le 0",
+            r"[0,\infty)",
+            r"[0,\infty)",
+        ),
+        (
+            r"2^x-2^{\frac{x^2-x}{x-1}}\le 0",
+            r"(-\infty,1) \cup (1,\infty)",
+            r"(-\infty,1) \cup (1,\infty)",
+        ),
+        (
+            r"2^{\frac{1}{x-1}}\cdot 2^{-\frac{1}{x-1}}-2^x\le 0",
+            r"(-\infty,1) \cup (1,\infty)",
+            r"[0,1) \cup (1,\infty)",
+        ),
+        (r"\sqrt{2}\cdot 2^x-2^{x+1/2}=0", REAL, REAL),
+        (
+            r"(2^{x+1/2}\cdot 2^{-x+1/2}-2^x)+2^{x-1}\le 0",
+            REAL,
+            r"[2,\infty)",
+        ),
+        (
+            r"\frac{1}{\sqrt[5]{32}}\cdot 2^{2x}>2^{x+3}",
+            REAL,
+            r"(4,\infty)",
+        ),
+    ])?;
     Ok(())
 }
 

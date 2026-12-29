@@ -1,8 +1,8 @@
 //! Independent multiplicative container for mixed signed factors in `math-cert`.
 use super::super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
-use super::alg::{copy_alg, intersect_valid, is_algebraic, strict_const};
+use super::alg::{copy_alg, intersect_valid, is_algebraic, strict_const, value_defined};
 
-const MAX_FACTORED_LEN: usize = 64;
+pub(super) const MAX_FACTORED_LEN: usize = 64;
 
 #[derive(Debug)]
 pub(in crate::real) struct Factored {
@@ -11,6 +11,7 @@ pub(in crate::real) struct Factored {
     pub(super) den: Vec<(Value, bool)>,
     pub(super) guards: Vec<Value>,
     pub(in crate::real::expression) valid: Vec<bool>,
+    pub(super) exact: bool,
 }
 
 fn copy_factor(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
@@ -38,6 +39,7 @@ impl Factored {
             den: copy_pairs(&self.den, m)?,
             guards: copy_list(&self.guards, m)?,
             valid: self.valid.clone(),
+            exact: self.exact,
         })
     }
 
@@ -46,12 +48,23 @@ impl Factored {
             return f.duplicate(m);
         }
         if let Some(c) = strict_const(v, m)? {
+            let neg1 = Q::from_pair(-1, 1, m.bits())?;
+            let (sign, num) = if c.is_zero() {
+                (0, Vec::new())
+            } else if c == Q::one() {
+                (1, Vec::new())
+            } else if c == neg1 {
+                (-1, Vec::new())
+            } else {
+                (1, vec![(copy_factor(v, m)?, false)])
+            };
             return Ok(Self {
-                sign: c.sign_i8(),
-                num: Vec::new(),
+                sign,
+                num,
                 den: Vec::new(),
                 guards: Vec::new(),
                 valid: vec![true; line.len()],
+                exact: true,
             });
         }
         Ok(Self {
@@ -60,6 +73,7 @@ impl Factored {
             den: Vec::new(),
             guards: Vec::new(),
             valid: vec![true; line.len()],
+            exact: true,
         })
     }
 
@@ -75,6 +89,7 @@ impl Factored {
         let div = op == Op::Divide;
         if div && d.sign == 0 {
             a.valid.fill(false);
+            a.exact = false;
             return Ok(a);
         }
         if div {
@@ -85,6 +100,7 @@ impl Factored {
         }
         a.valid = intersect_valid(&a.valid, &d.valid, m)?;
         a.sign *= d.sign;
+        a.exact &= d.exact;
         a.num.extend(d.num);
         a.den.extend(d.den);
         a.guards.extend(d.guards);
@@ -94,12 +110,25 @@ impl Factored {
         Ok(a)
     }
 
+    pub(super) fn try_add_sub(
+        op: Op,
+        lhs: &Value,
+        rhs: &Value,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Option<Self>> {
+        super::factored_add::try_add_sub(op, lhs, rhs, line, m)
+    }
+
     pub(in crate::real) fn negate(mut self) -> Self {
         self.sign = -self.sign;
         self
     }
 
     pub(super) fn int_power(mut self, k: i64, m: &mut Meter<'_>) -> Result<Self> {
+        if k != 1 {
+            self.exact = false;
+        }
         if k == 0 {
             if self.sign == 0 {
                 self.valid.fill(false);
@@ -214,6 +243,26 @@ impl Factored {
             && is_zero(a, m)?
         {
             (f, true)
+        } else if let Some(diff) = Self::try_add_sub(Op::Subtract, a, b, line, m)? {
+            let l_def = value_defined(a, line, m)?;
+            let r_def = value_defined(b, line, m)?;
+            let d_signs = diff.signs(line, m)?;
+            m.pay(line.len(), line.len().saturating_mul(8))?;
+            let mut out = Vec::with_capacity(line.len());
+            for i in 0..line.len() {
+                let (l, r) = (l_def[i], r_def[i]);
+                let difference = if l && r {
+                    d_signs[i].ok_or(CertError::CompletenessUnproved)?
+                } else {
+                    0
+                };
+                out.push(OrderingCell {
+                    left: l,
+                    right: r,
+                    difference,
+                });
+            }
+            return Ok(out);
         } else {
             return Err(CertError::UnsupportedOperator);
         };

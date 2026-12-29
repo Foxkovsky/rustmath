@@ -13,7 +13,7 @@ use crate::poly::rational::{RationalForm, extract_rational};
 use super::poly_extract::num_error;
 
 /// Reduces `left op right` of rational-base exponential products/roots/powers into `diff op' 0`.
-pub(crate) fn common_base_exp_diff(
+fn common_base_exp_diff(
     op: RelOp,
     left: &Expr,
     right: &Expr,

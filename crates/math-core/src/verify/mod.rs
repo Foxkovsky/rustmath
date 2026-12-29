@@ -99,7 +99,6 @@ mod ineq_log_sum_verify;
 mod ineq_outer_log_verify;
 mod ineq_poly_log_x_verify;
 mod ineq_power_verify;
-mod ineq_quad_exp_verify;
 mod ineq_real;
 mod ineq_shapes;
 mod ineq_shapes_abs;

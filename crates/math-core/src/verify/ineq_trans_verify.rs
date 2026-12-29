@@ -32,8 +32,7 @@ fn check_trans_sub_verifiers(
     var: &SymbolId,
     claimed: &[Interval],
 ) -> Option<Option<VerifyFailure>> {
-    super::ineq_quad_exp_verify::check_quad_exp(ctx, var, claimed)
-        .or_else(|| super::ineq_power_verify::check_power_poly(ctx, var, claimed))
+    super::ineq_power_verify::check_power_poly(ctx, var, claimed)
         .or_else(|| super::ineq_factored_verify::check_factored_ineq(ctx, var, claimed))
         .or_else(|| super::ineq_varbase_verify::check_varbase(ctx, var, claimed))
         .or_else(|| super::ineq_log_sum_verify::check_log_sum_ineq(ctx, var, claimed))

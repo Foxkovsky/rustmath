@@ -206,7 +206,7 @@ impl Branch {
         Ok(self)
     }
 
-    pub(super) fn as_monomial(&self) -> Option<(Q, i32)> {
+    pub(in crate::lower) fn as_monomial(&self) -> Option<(Q, i32)> {
         let (nc, ne) = poly_as_monomial(&self.num)?;
         let (dc, de) = poly_as_monomial(&self.den)?;
         dc.is_one().then_some((nc, ne - de))

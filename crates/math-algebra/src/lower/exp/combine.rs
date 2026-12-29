@@ -24,6 +24,11 @@ pub(super) fn combine(
                 name, lhs, rhs, b,
             )?)));
         }
+        if matches!(name, op::ADD | op::SUB)
+            && let Some(f) = Factored::try_add_sub(cover, name, lhs, rhs, b)?
+        {
+            return Ok(Item::Factored(Box::new(f)));
+        }
         return Err(Error::Unsupported("cannot add factored exponential terms"));
     }
     let exp_res = match (lhs, rhs) {
@@ -54,6 +59,11 @@ pub(super) fn combine(
             name, lhs, rhs, b,
         )?)));
     }
+    if matches!(name, op::ADD | op::SUB)
+        && let Some(f) = Factored::try_add_sub(cover, name, lhs, rhs, b)?
+    {
+        return Ok(Item::Factored(Box::new(f)));
+    }
     Err(Error::Unsupported("incompatible exponential operands"))
 }
 
@@ -77,7 +87,7 @@ fn combine_two(
     combine_general_add_sub(cover, name, &mut lhs, &mut rhs, b)
 }
 
-fn combine_monomial_mul_div(
+pub(super) fn combine_monomial_mul_div(
     cover: &mut Cover,
     name: &str,
     mut lhs: Exp,
@@ -113,7 +123,18 @@ fn combine_monomial_mul_div(
     }
     if lhs.scale_base == rhs.scale_base {
         let op_e = if div { op::SUB } else { op::ADD };
-        lhs.scale_exp = Box::new(alg_binary(cover, op_e, &lhs.scale_exp, &rhs.scale_exp, b)?);
+        let next_exp = alg_binary(cover, op_e, &lhs.scale_exp, &rhs.scale_exp, b)?;
+        if let Some(d_const) = alg_constant_value(&next_exp, b)?
+            && let Some(d_int) = d_const.integer()
+            && let Some(shift) = rat_pow_checked(&lhs.scale_base, d_int, b)?
+        {
+            alg_domain_cuts(cover, &next_exp, b)?;
+            lhs.scale_base = Q::one();
+            lhs.scale_exp = Box::new(zero_alg());
+            lhs.num = Poly::constant(coeff.mul(&shift, b)?);
+            return Ok(Some(lhs.normalize(cover, b)?));
+        }
+        lhs.scale_exp = Box::new(next_exp);
         lhs.num = Poly::constant(coeff);
         return Ok(Some(lhs.normalize(cover, b)?));
     }

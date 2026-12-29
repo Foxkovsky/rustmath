@@ -7,6 +7,7 @@ pub(super) mod alg;
 mod align;
 mod combine;
 pub(super) mod factored;
+mod factored_add;
 pub(super) mod poly;
 
 use crate::poly_q;
