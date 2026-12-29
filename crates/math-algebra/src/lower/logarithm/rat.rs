@@ -227,6 +227,9 @@ impl LogRat {
                 {
                     return Ok(res);
                 }
+                if let Some(res) = super::try_collapse_same_base_arg(cover, arg, r, *pb, *qb, b)? {
+                    return Ok(res);
+                }
                 let scale = Q::ratio(i64::from(*qb), *pb)?;
                 let poly = Poly::from_coefficients(vec![Q::zero(), scale]);
                 Ok(Self::atom(

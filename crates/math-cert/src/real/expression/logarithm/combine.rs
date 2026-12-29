@@ -163,7 +163,7 @@ impl LogRat {
         } else if tight {
             1
         } else {
-            2
+            3
         };
         let prim = match base {
             LogBase::Prim(r) => Some(r),

@@ -131,11 +131,19 @@ fn fallback_solve(
         if let Ok(Some(res)) = super::exp_eq_v43::try_solve(input, opts) {
             return Ok(res);
         }
-        if let Ok(Some(res)) = super::log_power_eq::try_solve(input, opts) {
-            return Ok(res);
-        }
+        let mut sound_only_fallback = None;
         if let Ok(Some(res)) = super::exp_log_ext::try_solve(input, opts) {
-            return Ok(res);
+            if matches!(
+                res.0.answer,
+                crate::ast::Answer::RootSet {
+                    completeness: crate::ast::Completeness::SoundOnly,
+                    ..
+                }
+            ) {
+                sound_only_fallback = Some(res);
+            } else {
+                return Ok(res);
+            }
         }
         if let Ok(Some(res)) = super::quad_surd_eq::try_solve(input, opts) {
             return Ok(res);
@@ -147,6 +155,9 @@ fn fallback_solve(
             return Ok(res);
         }
         if let Ok(Some(res)) = super::ineq_real::solve_equation(input, opts) {
+            return Ok(res);
+        }
+        if let Some(res) = sound_only_fallback {
             return Ok(res);
         }
         if let Ok(Some(res)) = super::sym_exp_solve::try_solve_radical(input, opts) {

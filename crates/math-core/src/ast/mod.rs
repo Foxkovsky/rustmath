@@ -29,7 +29,6 @@ mod ord;
 pub(crate) mod parameter_opt;
 mod phase;
 pub(crate) mod real_order;
-pub(crate) mod reflection;
 mod report;
 mod step;
 pub(crate) mod substitution;

@@ -52,7 +52,7 @@ pub(crate) fn strip_power_rec(expr: &Expr, roots_only: bool, depth: usize) -> (E
                         && r.numer()
                             .abs()
                             .to_i64()
-                            .is_some_and(|n| (1..=6).contains(&n))
+                            .is_some_and(|n| (1..=6).contains(&n) && n % 2 != 0)
                 }
             })
             .map(|r| (b.as_ref(), r)),

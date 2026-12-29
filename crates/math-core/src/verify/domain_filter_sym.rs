@@ -227,14 +227,12 @@ fn log_same_base(ctx: &VerificationContext<'_>, step: &crate::ast::Step) -> Opti
             return Some(failure);
         }
         return super::log_eq_reduce_verify::check_log_reduce_step(step)
-            .and_then(|_| super::log_power_verify::check_log_power_step(step))
             .and_then(|_| super::log_atom_verify::check_log_atom_step(step))
             .and_then(|_| super::log_atom_subst_verify::check_log_atom_subst_step(step));
     };
     if !eval::equivalent(&first_base, &second_base) || !exact_eval::valid_exp_base(&first_base) {
         if domain_check::check_domain(ctx.active_domain, left, right).is_ok()
-            && (super::log_power_verify::check_log_power_step(step).is_none()
-                || super::log_atom_subst_verify::check_log_atom_subst_step(step).is_none())
+            && super::log_atom_subst_verify::check_log_atom_subst_step(step).is_none()
         {
             return None;
         }

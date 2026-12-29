@@ -26,12 +26,18 @@ fn assert_proved_roots(proto: &str, expected: &[&str], require_complete: bool) {
         sol.answer
     );
     assert_eq!(sol.confidence, Confidence::Proved, "not proved: {proto}");
-    let Answer::RootSet {
-        roots,
-        completeness,
-    } = sol.answer
-    else {
-        panic!("expected RootSet for {proto}, got {:?}", sol.answer);
+    let (roots, completeness) = match &sol.answer {
+        Answer::RootSet {
+            roots,
+            completeness,
+        } => (
+            roots.iter().map(|r| r.expr.clone()).collect::<Vec<_>>(),
+            *completeness,
+        ),
+        other => match other.as_finite_real_roots() {
+            Some(rs) => (rs, Completeness::Complete),
+            None => panic!("expected RootSet for {proto}, got {:?}", sol.answer),
+        },
     };
     if require_complete {
         assert_eq!(
@@ -50,9 +56,9 @@ fn assert_proved_roots(proto: &str, expected: &[&str], require_complete: bool) {
             .expect("expected surd")
             .expect("some surd");
         assert!(
-            roots.iter().any(|r| {
-                QuadSurd::try_from_expr(&r.expr).ok().flatten().as_ref() == Some(&exp_surd)
-            }),
+            roots
+                .iter()
+                .any(|r| { QuadSurd::try_from_expr(r).ok().flatten().as_ref() == Some(&exp_surd) }),
             "missing expected root {exp_str} in {roots:?} for {proto}"
         );
     }

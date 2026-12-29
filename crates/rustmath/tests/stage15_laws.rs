@@ -144,5 +144,17 @@ fn law_c_homogeneous_degree2_log_quotients() -> Result<()> {
             r"(0,\frac{1}{4}) \cup (\frac{1}{4},\frac{1}{2}) \cup (\frac{1}{2},\infty)",
             r"\varnothing",
         ),
+        // SameBase fractional power inside log_27: 27*x^{log_27(x)} = x^{10/3} => {3, 19683}
+        (
+            r"27 \cdot x^{\log_{27} x} = x^{\frac{10}{3}}",
+            r"(0,\infty)",
+            r"\{3,19683\}",
+        ),
+        // Even fractional power inside log: log_2(x^{10/3}) = 10/3 => {-2, 2}
+        (
+            r"\log_2(x^{\frac{10}{3}}) = \frac{10}{3}",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"\{-2,2\}",
+        ),
     ])
 }

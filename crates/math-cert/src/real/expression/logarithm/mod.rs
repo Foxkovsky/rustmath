@@ -269,3 +269,81 @@ pub(super) fn try_collapse_exp_arg(
     };
     Ok(Some(eval::apply_valid_mask_alg(raw, valid, m)?))
 }
+
+fn same_base_pos_monomial(sb: &super::same_base::SameBase) -> Option<(Q, i32, bool)> {
+    let (c, e) = sb
+        .pos
+        .as_ref()
+        .filter(|p| p.guards.is_empty())
+        .and_then(super::same_base::Branch::as_monomial)
+        .filter(|(c, e)| c.sign_i8() > 0 && *e != 0)?;
+    let two_sided = match &sb.neg {
+        None => false,
+        Some(neg) if !neg.guards.is_empty() => return None,
+        Some(neg) => match neg.as_monomial() {
+            Some((cn, _)) if cn.sign_i8() < 0 => false,
+            Some((cn, en)) if cn == c && en == e => true,
+            _ => return None,
+        },
+    };
+    Some((c, e, two_sided))
+}
+
+pub(super) fn try_collapse_same_base_arg(
+    arg: &Value,
+    rb: &Q,
+    pb: i64,
+    qb: u32,
+    valid: &[bool],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<Value>> {
+    let Value::SameBase(sb) = arg else {
+        return Ok(None);
+    };
+    if sb.index == 0
+        || (sb.base_num.len() <= 1 && sb.base_den.len() <= 1)
+        || sb.zero.as_ref().is_some_and(|z| z.sign_i8() > 0)
+    {
+        return Ok(None);
+    }
+    let Some((c, e, two_sided)) = same_base_pos_monomial(sb) else {
+        return Ok(None);
+    };
+    let Some(m_c) = exact_log_int(&c, rb, m)? else {
+        return Ok(None);
+    };
+    let bits = m.bits();
+    let scale = poly::reduced_rat(i64::from(qb), pb, bits)?;
+    let (h_num, h_den, eff_den) = if two_sided {
+        let idx2 = i64::from(sb.index)
+            .checked_mul(2)
+            .ok_or(CertError::UnsupportedOperator)?;
+        (
+            m.product(&sb.base_num, &sb.base_num)?,
+            m.product(&sb.base_den, &sb.base_den)?,
+            idx2,
+        )
+    } else {
+        super::Scalar::charge_copy(&sb.base_num, m)?;
+        super::Scalar::charge_copy(&sb.base_den, m)?;
+        (
+            sb.base_num.clone(),
+            sb.base_den.clone(),
+            i64::from(sb.index),
+        )
+    };
+    m.pay(valid.len(), valid.len().saturating_mul(2))?;
+    let slope = poly::reduced_rat(i64::from(e), eff_den, bits)?.checked_mul(&scale, bits)?;
+    let c0 = Q::from_pair(m_c, 1, bits)?.checked_mul(&scale, bits)?;
+    let h_val = Value::Scalar(super::Scalar::checked(h_num, h_den, valid.to_vec()));
+    Ok(Some(LogRat::atom(
+        LogBase::Prim(rb.clone()),
+        h_val,
+        vec![c0, slope],
+        vec![Q::one()],
+        Vec::new(),
+        valid.to_vec(),
+        line,
+    )))
+}

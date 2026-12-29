@@ -27,7 +27,7 @@ pub(super) enum BranchOut {
 pub(super) struct Branch {
     pub(super) num: Poly,
     pub(super) den: Poly,
-    pub(super) guards: Vec<Poly>,
+    pub(in crate::lower) guards: Vec<Poly>,
 }
 
 impl Branch {

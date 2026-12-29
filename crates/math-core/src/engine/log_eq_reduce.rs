@@ -178,9 +178,6 @@ fn solve_reduced(reduced: &Expr, opts: &Opts) -> Result<Option<Solution>, Unsupp
     if let Ok((sol, _)) = super::api::solve_inner(reduced, opts) {
         return Ok(Some(sol));
     }
-    if let Some((sol, _)) = super::log_power_eq::try_solve(reduced, opts)? {
-        return Ok(Some(sol));
-    }
     if let Some((sol, _)) = super::exp_log_ext::try_solve(reduced, opts)? {
         return Ok(Some(sol));
     }

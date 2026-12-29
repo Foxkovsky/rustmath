@@ -146,8 +146,6 @@ mod log_eq_reduce;
 mod log_eq_reduce_alg;
 mod log_eq_reduce_parse;
 mod log_identity;
-mod log_power_eq;
-mod log_power_parse;
 mod m1_kernels;
 mod m1_linear;
 mod m1_linear_core;

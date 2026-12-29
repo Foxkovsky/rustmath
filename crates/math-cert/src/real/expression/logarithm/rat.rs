@@ -240,6 +240,9 @@ impl LogRat {
         if let Some(res) = super::try_collapse_exp_arg(arg, r, pb, qb, &valid, line, m)? {
             return Ok(res);
         }
+        if let Some(res) = super::try_collapse_same_base_arg(arg, r, pb, qb, &valid, line, m)? {
+            return Ok(res);
+        }
         let slope = reduced_rat(i64::from(qb), pb, m.bits())?;
         Ok(Self::atom(
             LogBase::Prim(r.clone()),

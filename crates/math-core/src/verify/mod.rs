@@ -134,7 +134,6 @@ mod log_atom_verify;
 mod log_eq_reduce_ext;
 mod log_eq_reduce_verify;
 mod log_normal;
-mod log_power_verify;
 mod matrix_step;
 mod matrix_verify;
 mod matrix_verify_core;
@@ -346,7 +345,6 @@ pub(crate) fn trans_const_eq_holds(left: &crate::ast::Expr, right: &crate::ast::
             .zip(exact_eval::constant_expr_value(right))
             .is_some_and(|(a, b)| a == b)
         || exp_subst_eval::substituted_exp_sum_zero(left, right)
-        || log_power_verify::substituted_log_power_zero(left, right)
         || exact_log_sum_sign(&diff) == Some(core::cmp::Ordering::Equal)
 }
 

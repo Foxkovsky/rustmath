@@ -3,7 +3,7 @@ use super::exp::alg::{
     alg_binary, alg_domain_cuts, alg_scale, const_alg, is_algebraic, plain_const_value,
 };
 use super::exp::poly::exact_log_int;
-use super::{Budget, Cover, Error, Item, Q, Result};
+use super::{Budget, Cover, Error, Form, Item, Poly, Q, Result};
 use math_kernel::op;
 
 mod align_base;
@@ -214,4 +214,66 @@ pub(super) fn try_collapse_exp_arg(
         alg_scale(cover, &shifted, &scale, b)?
     };
     Ok(Some(cover.require(&raw, &[arg, base_item], b)?))
+}
+
+pub(super) fn try_collapse_same_base_arg(
+    cover: &mut Cover,
+    arg: &Item,
+    rb: &Q,
+    pb: i64,
+    qb: u32,
+    b: &mut Budget,
+) -> Result<Option<Item>> {
+    let Item::SameBase(sb) = arg else {
+        return Ok(None);
+    };
+    if sb.index == 0
+        || (sb.base.numerator().is_constant() && sb.base.denominator().is_constant())
+        || sb.zero.as_ref().is_some_and(|z| z.sign().is_gt())
+    {
+        return Ok(None);
+    }
+    let Some(pos) = &sb.pos else {
+        return Ok(None);
+    };
+    let Some((c, e)) = pos.guards.is_empty().then(|| pos.as_monomial()).flatten() else {
+        return Ok(None);
+    };
+    if !c.sign().is_gt() || e == 0 {
+        return Ok(None);
+    }
+    let two_sided = match &sb.neg {
+        None => false,
+        Some(neg) if !neg.guards.is_empty() => return Ok(None),
+        Some(neg) => match neg.as_monomial() {
+            Some((cn, _)) if cn.sign().is_lt() => false,
+            Some((cn, en)) if cn == c && en == e => true,
+            _ => return Ok(None),
+        },
+    };
+    let Some(m_c) = exact_log_int(&c, rb, b)? else {
+        return Ok(None);
+    };
+    sb.domain_cuts(cover, b)?;
+    let scale = Q::ratio(i64::from(qb), pb)?;
+    let base_item = Item::Value(Form::PLAIN, sb.base.duplicate(b)?);
+    let (h_item, eff_den) = if two_sided {
+        (
+            alg_binary(cover, op::MUL, &base_item, &base_item, b)?,
+            i64::from(sb.index)
+                .checked_mul(2)
+                .ok_or(Error::Unsupported("same-base log index overflow"))?,
+        )
+    } else {
+        (base_item, i64::from(sb.index))
+    };
+    let slope = Q::ratio(i64::from(e), eff_den)?.mul(&scale, b)?;
+    let c0 = Q::from(m_c).mul(&scale, b)?;
+    Ok(Some(LogRat::atom(
+        LogBase::Prim(rb.clone()),
+        h_item,
+        Poly::from_coefficients(vec![c0, slope]),
+        Poly::one(),
+        Vec::new(),
+    )))
 }

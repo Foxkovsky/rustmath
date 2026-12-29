@@ -46,6 +46,24 @@ fn varexp_lin_combo_preserves_zero_of_coeff_and_rejects_missing_cut() -> Result 
         run(&q, &bad_missing_0),
         Err(CertError::CompletenessUnproved)
     ));
+    // Priority of valid over s1 == 0: (x - 1) * (x - 1)^x + 1 = 0 must be Undefined on (-inf, 1].
+    let q_dom = query(
+        Goal::Solve,
+        vec![program(vec![
+            x(),
+            n("1"),
+            apply(Op::Subtract, &[0, 1]),
+            apply(Op::Power, &[2, 0]),
+            apply(Op::Multiply, &[2, 3]),
+            apply(Op::Add, &[4, 1]),
+            n("0"),
+            apply(Op::Equal, &[5, 6]),
+        ])],
+    );
+    assert_eq!(
+        signs(&run(&q_dom, &witness(&["-1", "1"], &["1"]))?),
+        [Undefined, Undefined, False]
+    );
     Ok(())
 }
 
@@ -142,5 +160,62 @@ fn homog_log_quotient_keeps_pole_when_numerator_cancels() -> Result {
         run(&q, &witness(&["0", "1", "1"], &["-1", "0"])),
         Err(CertError::CompletenessUnproved)
     ));
+    Ok(())
+}
+
+#[test]
+fn log_of_same_base_power_preserves_domain_and_parity() -> Result {
+    use State::{False, True, Undefined};
+    // 2 * x^{10/3} constructs Value::SameBase; log_2(2*x^{10/3}) = 1 + (5/3)*log_2(x^2)
+    // equals 13/3 at x = -2 and x = 2 (minimal basis x*(x^2 - 4) = x^3 - 4x).
+    let q_even = query(
+        Goal::Solve,
+        vec![program(vec![
+            n("2"),
+            x(),
+            n("10"),
+            n("3"),
+            apply(Op::Divide, &[2, 3]),
+            apply(Op::Power, &[1, 4]),
+            apply(Op::Multiply, &[0, 5]),
+            apply(Op::Log, &[0, 6]),
+            n("13"),
+            apply(Op::Divide, &[8, 3]),
+            apply(Op::Equal, &[7, 9]),
+        ])],
+    );
+    assert_eq!(
+        signs(&run(
+            &q_even,
+            &witness(&["0", "-4", "0", "1"], &["-2", "0", "2"])
+        )?),
+        [False, True, False, Undefined, False, True, False]
+    );
+    // Forgery: dropping negative root x = -2 MUST fail closed.
+    assert!(matches!(
+        run(&q_even, &witness(&["0", "-2", "1"], &["0", "2"])),
+        Err(CertError::CompletenessUnproved)
+    ));
+    // Odd numerator: 2 * x^{5/3} is SameBase with neg = -2*u^5; log_2(2*x^{5/3}) = 8/3 => x = 2.
+    let q_odd = query(
+        Goal::Solve,
+        vec![program(vec![
+            n("2"),
+            x(),
+            n("5"),
+            n("3"),
+            apply(Op::Divide, &[2, 3]),
+            apply(Op::Power, &[1, 4]),
+            apply(Op::Multiply, &[0, 5]),
+            apply(Op::Log, &[0, 6]),
+            n("8"),
+            apply(Op::Divide, &[8, 3]),
+            apply(Op::Equal, &[7, 9]),
+        ])],
+    );
+    assert_eq!(
+        signs(&run(&q_odd, &witness(&["0", "-2", "1"], &["0", "2"]))?),
+        [Undefined, Undefined, False, True, False]
+    );
     Ok(())
 }
