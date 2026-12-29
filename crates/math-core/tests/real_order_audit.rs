@@ -5,7 +5,7 @@ use math_cert::real::{Point, Witness};
 use math_core::{
     ast::{
         Answer, BaseSet, Confidence, Domain, Expr, InjectiveKind, MethodId, Obligation, Opts,
-        RealOrderProof, RelOp, RuleId, Solution, Step, SymbolId,
+        RealOrderProof, RelOp, RuleId, Solution, Step, StepDetail, SymbolId,
     },
     engine::solve_with_report,
     parse_protocol, to_expr,
@@ -344,4 +344,44 @@ fn retired_exp_inequalities_and_equations_use_real_order() {
     for (src, expected, expect_exp_eq_method) in cases {
         assert_real_order_case(src, expected, expect_exp_eq_method);
     }
+}
+
+#[test]
+fn equation_domain_step_verifies_negative_and_fractional_linear_guards() {
+    let cases = [
+        "{root2({x})+root2({x+5})=frac({10},{root2({x})})}",
+        "{root2({1-x})+root2({9-x})=frac({4},{1-x})}",
+        "{root2({frac({1},{2})*x-frac({1},{2})})+root2({-frac({2},{3})*x+6})=frac({3},{root2({frac({1},{2})*x-frac({1},{2})})})}",
+        "{root2({-x})+root2({3-x})=frac({3},{-x})}",
+    ];
+    for src in cases {
+        let node = parse_protocol(src).unwrap_or_else(|e| panic!("parse {src}: {e:?}"));
+        let expr = to_expr(&node).unwrap_or_else(|e| panic!("convert {src}: {e:?}"));
+        let (sol, rep) = solve_with_report(&expr, &Opts::default())
+            .unwrap_or_else(|e| panic!("solve {src}: {e:?}"));
+        assert!(rep.passed(), "verify failed for {src}: {rep:?}");
+        assert_eq!(sol.confidence, Confidence::Proved, "{src}");
+        assert_eq!(sol.steps.len(), 2, "expected domain + partition for {src}");
+        assert_eq!(sol.steps[0].rule.as_str(), "kernel_collect_domain", "{src}");
+        assert!(
+            matches!(sol.steps[0].detail, Some(StepDetail::DomainGuards(ref gs)) if !gs.is_empty()),
+            "expected DomainGuards for {src}: {:?}",
+            sol.steps[0].detail
+        );
+        assert!(
+            matches!(sol.steps[1].obligation, Obligation::RealOrder(_)),
+            "expected RealOrder for {src}"
+        );
+    }
+    // Filtered RealOrder chain over an inner radical equation must not regress to sound_only.
+    let filtered_src = "{frac({1},{2})*log({-x-16},{3})-log({root2({-x})-4},{3})=1}";
+    let node = parse_protocol(filtered_src).unwrap();
+    let expr = to_expr(&node).unwrap();
+    let (sol, rep) = solve_with_report(&expr, &Opts::default()).unwrap();
+    assert!(rep.passed(), "verify failed: {rep:?}");
+    assert_eq!(sol.confidence, Confidence::Proved);
+    assert!(matches!(
+        sol.steps.last().unwrap().obligation,
+        Obligation::RealOrder(_)
+    ));
 }

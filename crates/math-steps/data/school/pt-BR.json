@@ -1,6 +1,8 @@
 {
   "explanations": {
     "abs_distance_ratio": "Excluir os zeros do denominador e comparar as distâncias",
+    "eq_real_partition": "Particionar a reta real nas fronteiras do domínio e pontos críticos e selecionar as raízes",
+    "method_eq_real_partition": "Resolver a equação por partição da reta real",
     "ineq_nonzero_power": "Substituir as potências de expoente zero por um",
     "ineq_common_base": "Escrever as duas potências com a mesma base",
     "ineq_square_positive": "Multiplicar pela raiz e elevar os dois lados ao quadrado",
@@ -22,6 +24,7 @@
   },
   "theory": {
     "abs_distance_ratio": "Antes de multiplicar pelo denominador, excluímos os valores que o anulam. A diferença entre as distâncias a dois pontos fixos não supera a distância entre eles. No exemplo, a distância até zero supera em três unidades a distância até três apenas no ponto três e à sua direita.",
+    "eq_real_partition": "Marcamos na reta real todas as fronteiras do domínio e os pontos críticos da diferença. Em cada intervalo aberto a diferença mantém um sinal constante ou não está definida. Selecionamos apenas os pontos e intervalos em que ambos os lados estão definidos e são iguais.",
     "log_substitution": "Escrevemos os logaritmos em função de uma única incógnita. Depois de encontrar seus valores, voltamos à variável original usando a base positiva e diferente de um. Conferimos os argumentos e os radicandos na equação inicial.",
     "power_variable_base": "Uma potência é maior que um se a base é maior que um e o expoente é positivo, ou se a base está entre zero e um e o expoente é negativo. Com base zero, a potência vale zero ou não está definida.",
     "radical_sum_bound": "Os dois radicandos devem ser não negativos. Ao elevar a soma das raízes quartas à quarta potência, obtemos a soma dos radicandos mais termos não negativos. No exemplo, os radicandos somam 34, mas a quarta potência do lado direito vale apenas 16.",

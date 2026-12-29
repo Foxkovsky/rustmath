@@ -81,6 +81,16 @@
     },
     "example": {"before":"{abs({x})^2>1}","after":"{abs({x})>1}"}
   },
+  "eq_real_partition": {
+    "formula": "f(x) = g(x) ⇔ f(x) − g(x) = 0, x ∈ D",
+    "formula_spans_en": [{"k":"math","proto":"{function({f},{x})=function({g},{x})}"},{"k":"text","text":" ⇔ "},{"k":"math","proto":"{function({f},{x})-function({g},{x})=0}"},{"k":"text","text":", "},{"k":"math","proto":"{function({set_in},{x},{D})}"}],
+    "formula_spans_ru": [{"k":"math","proto":"{function({f},{x})=function({g},{x})}"},{"k":"text","text":" ⇔ "},{"k":"math","proto":"{function({f},{x})-function({g},{x})=0}"},{"k":"text","text":", "},{"k":"math","proto":"{function({set_in},{x},{D})}"}],
+    "text": {
+      "en": "Mark every domain boundary and critical point of the difference on the real line. On each open interval the difference keeps a constant sign, or is undefined. Keep only the points and intervals where both sides are defined and equal.",
+      "ru": "Отметим на числовой прямой все границы области определения и критические точки разности левой и правой частей. На каждом открытом промежутке разность сохраняет знак либо не определена. Отберём только те точки и промежутки, где обе части определены и равны."
+    },
+    "example": {"before":"{root2({x})+root2({x+5})=frac({10},{root2({x})})}","after":"{x=4}"}
+  },
   "radical_sum_bound": {
     "formula": "⁴√u + ⁴√v ≥ ⁴√(u + v), u ≥ 0, v ≥ 0",
     "formula_spans_en": [{"k":"math","proto":"{root({4},{u})+root({4},{v})>=root({4},{u+v})}"},{"k":"text","text":", "},{"k":"math","proto":"{u>=0}"},{"k":"text","text":", "},{"k":"math","proto":"{v>=0}"}],

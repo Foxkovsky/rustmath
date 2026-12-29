@@ -250,7 +250,10 @@ fn school_domains_and_inverse_angles_use_their_own_theory() {
     ] {
         for (locale, _) in LOCALES {
             let view = common::render_with(problem, &opts, locale);
-            assert_eq!(view.steps[0].explain_key, expected, "{problem}");
+            assert!(
+                view.steps.iter().any(|s| s.explain_key == expected),
+                "{problem}"
+            );
             for step in &view.steps {
                 assert!(!step.text.contains("ARG"), "{problem} {locale:?}");
                 assert!(!common::spans(&step.title_spans).contains("ARG"));
@@ -297,5 +300,49 @@ fn scaled_unknown_after_taking_a_log_has_a_division_step_in_every_locale() {
             plain.steps[plain.steps.len() - 1].explain_key,
             "kernel_divide_leading_coeff"
         );
+    }
+}
+
+#[test]
+fn real_partition_equations_explain_domain_and_root_selection_in_every_locale() {
+    for (locale, _) in LOCALES {
+        let eq = common::render("{root2({x})+root2({x+5})=frac({10},{root2({x})})}", locale);
+        assert!(eq.verified);
+        assert_eq!(eq.steps.len(), 2, "{locale:?}");
+        assert_eq!(eq.steps[0].explain_key, "kernel_collect_domain");
+        assert!(matches!(
+            eq.steps[0].detail,
+            Some(StepDetailCard::DomainGuards { .. })
+        ));
+        assert_eq!(eq.steps[1].explain_key, "eq_real_partition");
+        assert_eq!(eq.steps[1].why_id.as_deref(), Some("eq_real_partition"));
+        assert!(matches!(
+            eq.steps[1].detail,
+            Some(StepDetailCard::SignChart { .. })
+        ));
+        assert_ne!(eq.steps[1].text, "Найдём критические точки неравенства");
+        if locale != Locale::En {
+            let theory = &eq.theory_cards["eq_real_partition"];
+            assert_ne!(theory.explanation(locale), theory.explanation(Locale::En));
+        }
+
+        let upper_only = common::render("{root({4},{1+x})+root({4},{1-x})=3}", locale);
+        assert!(upper_only.verified);
+        assert_eq!(upper_only.steps.len(), 2, "{locale:?}");
+        assert_eq!(upper_only.steps[0].explain_key, "kernel_collect_domain");
+        assert_eq!(upper_only.steps[1].explain_key, "eq_real_partition");
+        assert!(
+            !upper_only
+                .steps
+                .iter()
+                .any(|s| s.explain_key == "radical_sum_bound"),
+            "lower-bound caption must not fire for ⁴√(1+x)+⁴√(1-x)=3"
+        );
+
+        let lower_bound = common::render("{root({4},{17+x})+root({4},{17-x})=2}", locale);
+        assert!(lower_bound.verified);
+        assert_eq!(lower_bound.steps.len(), 2, "{locale:?}");
+        assert_eq!(lower_bound.steps[0].explain_key, "kernel_collect_domain");
+        assert_eq!(lower_bound.steps[1].explain_key, "radical_sum_bound");
     }
 }

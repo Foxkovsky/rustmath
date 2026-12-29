@@ -2,9 +2,9 @@
 
 use super::{alg_eq, ineq_roots::finish, kernels::KernelOutcome, radical_eq::expression_guards};
 use crate::ast::{
-    Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, Endpoint, Expr,
-    FuncKind, Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report, RuleId,
-    SignInterval, Solution, Step, StepDetail, SymbolId, Unsupported,
+    Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, DomainGuardItem,
+    Endpoint, Expr, FuncKind, Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report,
+    RuleId, SignInterval, Solution, Step, StepDetail, SymbolId, Unsupported,
     real_order::{rational, request, selected, sign},
 };
 use crate::canon::surd::QuadSurd;
@@ -233,6 +233,54 @@ fn equation_domain(input: &Expr, var: &SymbolId) -> Domain {
     domain
 }
 
+fn simplified_guard(constraint: &Constraint, var: &SymbolId) -> Vec<Expr> {
+    if matches!(constraint.expr(), Expr::Symbol(s) if s == var) {
+        return Vec::new();
+    }
+    match constraint {
+        Constraint::NonNegative(e) => {
+            super::ineq_steps_build::simplified_linear_guard(e, var, RelOp::Ge, RelOp::Le)
+        }
+        Constraint::Positive(e) => {
+            super::ineq_steps_build::simplified_linear_guard(e, var, RelOp::Gt, RelOp::Lt)
+        }
+        Constraint::Negative(e) => {
+            super::ineq_steps_build::simplified_linear_guard(e, var, RelOp::Lt, RelOp::Gt)
+        }
+        Constraint::NonZero(e) => {
+            super::ineq_steps_build::simplified_linear_guard(e, var, RelOp::Neq, RelOp::Neq)
+        }
+        Constraint::Zero(e) => {
+            super::ineq_steps_build::simplified_linear_guard(e, var, RelOp::Eq, RelOp::Eq)
+        }
+    }
+}
+
+fn equation_domain_step(input: &Expr, var: &SymbolId, domain: &Domain) -> Option<Step> {
+    let items: Vec<DomainGuardItem> = domain
+        .constraints
+        .iter()
+        .filter(|c| c.expr().free_symbols().contains(var))
+        .map(|c| DomainGuardItem {
+            constraint: c.clone(),
+            simplified: simplified_guard(c, var),
+        })
+        .collect();
+    if items.is_empty() {
+        return None;
+    }
+    let mut step = Step::conclusion(
+        RuleId::new("kernel_collect_domain"),
+        input.clone(),
+        input.clone(),
+        Obligation::EqAddSub,
+        Confidence::Proved,
+        Vec::new(),
+    );
+    step.detail = Some(StepDetail::DomainGuards(items));
+    Some(step)
+}
+
 /// Solves a one-variable real equation via an independently replayed real-line partition.
 ///
 /// The partition certifies set membership rather than algebraic multiplicity, so finite
@@ -266,6 +314,11 @@ pub(super) fn solve_equation(
     } else {
         MethodId::InequalitySignChart
     };
+    let domain = equation_domain(input, &var);
+    let mut steps = Vec::with_capacity(2);
+    if let Some(guard_step) = equation_domain_step(input, &var, &domain) {
+        steps.push(guard_step);
+    }
     let mut step = Step::conclusion(
         RuleId::new("ineq_find_critical_points"),
         input.clone(),
@@ -275,14 +328,15 @@ pub(super) fn solve_equation(
         Vec::new(),
     );
     step.detail = detail;
+    steps.push(step);
     let solution = Solution {
         problem: input.clone(),
         method,
         target_vars: vec![var.clone()],
-        steps: vec![step],
+        steps,
         answer,
         alternatives: Vec::new(),
-        domain: equation_domain(input, &var),
+        domain,
         confidence: Confidence::Proved,
         alternative_eligible_count: 1,
     };
@@ -351,7 +405,12 @@ pub(super) fn finish_filtered_real_order(
 ) -> Option<(Solution, Report)> {
     let (witness, points, leaf_eq) = extract_inner_real_order(inner)?;
     if inner.steps.len() > 1 {
-        prefix_steps.extend(inner.steps[..inner.steps.len() - 1].iter().cloned());
+        prefix_steps.extend(
+            inner.steps[..inner.steps.len() - 1]
+                .iter()
+                .filter(|s| matches!(s.obligation, Obligation::ApplyInjective { .. }))
+                .cloned(),
+        );
     }
     let domain = equation_domain(input, &var);
     let mut kept = Vec::new();

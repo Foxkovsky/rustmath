@@ -230,6 +230,13 @@ pub(crate) fn method_label(
     {
         return catalog.render("method_inequality_sign_chart", &[], locale);
     }
+    if steps.last().is_some_and(|step| {
+        matches!(step.obligation, math_core::Obligation::RealOrder(_))
+            && matches!(step.before, Expr::Rel(RelOp::Eq, _, _))
+            && step.rule.as_str() == "ineq_find_critical_points"
+    }) {
+        return catalog.render("method_eq_real_partition", &[], locale);
+    }
     catalog.render(&format!("method_{method}"), &[], locale)
 }
 

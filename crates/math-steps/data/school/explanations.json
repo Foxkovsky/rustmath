@@ -3,6 +3,20 @@
     "arity": 0,
     "templates": {"default": "Exclude zeros of the denominator and compare the distances", "ru": "Исключим нули знаменателя и сравним расстояния"}
   },
+  "eq_real_partition": {
+    "arity": 0,
+    "templates": {
+      "default": "Partition the real line at domain boundaries and critical points and select the roots",
+      "ru": "Разобьём числовую прямую по границам области определения и критическим точкам и отберём корни уравнения"
+    }
+  },
+  "method_eq_real_partition": {
+    "arity": 0,
+    "templates": {
+      "default": "Solve the equation by partitioning the real line",
+      "ru": "Решим уравнение разбиением числовой прямой"
+    }
+  },
   "ineq_nonzero_power": {
     "arity": 0,
     "templates": {

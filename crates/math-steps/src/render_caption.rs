@@ -1,6 +1,7 @@
 //! Select a caption and a matching theory card for each use of a shared rule.
 
 use crate::render_school_inequalities::distance_ratio;
+use math_core::num::Rat;
 use math_core::{Expr, FuncKind, Obligation, RelOp, Step, StepDetail, SymbolId};
 
 fn has(expr: &Expr, functions: &[FuncKind]) -> bool {
@@ -14,12 +15,58 @@ fn variable_log(expr: &Expr) -> bool {
         || expr.any_child(variable_log)
 }
 
-fn fourth_root_sum(expr: &Expr) -> bool {
-    let Expr::Rel(RelOp::Eq, left, _) = expr else {
+fn exact_const_rat(expr: &Expr) -> Option<Rat> {
+    let canonical = math_core::canon::canon(expr).ok()?;
+    match canonical {
+        Expr::Int(n) => Some(Rat::from_int(n)),
+        Expr::Rat(r) => Some(r),
+        _ => None,
+    }
+}
+
+fn fourth_radicand(term: &Expr) -> Option<&Expr> {
+    match term {
+        Expr::Func(FuncKind::Root, args) if args.first() == Some(&Expr::int(4)) => args.get(1),
+        _ => None,
+    }
+}
+
+fn fourth_root_sum_pair_lower_bound(sum_side: &Expr, const_side: &Expr) -> bool {
+    let Expr::Add(terms) = sum_side else {
         return false;
     };
-    matches!(left.as_ref(), Expr::Add(terms) if terms.len() == 2 && terms.iter().all(|term|
-        matches!(term, Expr::Func(FuncKind::Root, args) if args.first() == Some(&Expr::int(4)))))
+    let [a, b] = terms.as_slice() else {
+        return false;
+    };
+    let (Some(u), Some(v)) = (fourth_radicand(a), fourth_radicand(b)) else {
+        return false;
+    };
+    let Some(c) = exact_const_rat(const_side) else {
+        return false;
+    };
+    let Some(sum) = exact_const_rat(&Expr::add(vec![u.clone(), v.clone()])) else {
+        return false;
+    };
+    if !sum.is_positive() {
+        return false;
+    }
+    if c.is_negative() {
+        return true;
+    }
+    c.checked_mul(&c)
+        .ok()
+        .and_then(|c2| c2.checked_mul(&c2).ok())
+        .is_some_and(|c4| c4 < sum)
+}
+
+/// True only when `⁴√u + ⁴√v = c` (in either orientation) is actually refuted by the
+/// lower bound `(⁴√u + ⁴√v)^4 >= u + v`: `u + v` simplifies to a positive constant `S`
+/// and either `c < 0` or `c^4 < S`.
+fn fourth_root_sum_lower_bound(expr: &Expr) -> bool {
+    let Expr::Rel(RelOp::Eq, left, right) = expr else {
+        return false;
+    };
+    fourth_root_sum_pair_lower_bound(left, right) || fourth_root_sum_pair_lower_bound(right, left)
 }
 
 fn no_selected_sign_chart(step: &Step) -> bool {
@@ -106,9 +153,14 @@ fn school_caption(step: &Step, first: bool) -> Option<&'static str> {
             Some("ineq_radical_domain")
         }
         "exp_quad_roots" if has(expr, &[FuncKind::Log]) => Some("log_substitution"),
-        "rel_linear_no_solution" if fourth_root_sum(expr) => Some("radical_sum_bound"),
-        "ineq_find_critical_points" if fourth_root_sum(expr) && no_selected_sign_chart(step) => {
+        "rel_linear_no_solution" if fourth_root_sum_lower_bound(expr) => Some("radical_sum_bound"),
+        "ineq_find_critical_points"
+            if fourth_root_sum_lower_bound(expr) && no_selected_sign_chart(step) =>
+        {
             Some("radical_sum_bound")
+        }
+        "ineq_find_critical_points" if matches!(expr, Expr::Rel(RelOp::Eq, _, _)) => {
+            Some("eq_real_partition")
         }
         "linear_isolate" | "rel_linear_no_solution"
             if expr.any_child(|part| {

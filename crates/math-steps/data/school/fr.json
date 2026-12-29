@@ -1,6 +1,8 @@
 {
   "explanations": {
     "abs_distance_ratio": "Écarter les valeurs qui annulent le dénominateur et comparer les distances",
+    "eq_real_partition": "Découper la droite réelle aux bornes du domaine et aux points critiques puis retenir les racines",
+    "method_eq_real_partition": "Résoudre l’équation par découpage de la droite réelle",
     "ineq_nonzero_power": "Remplacer les puissances d’exposant nul par un",
     "ineq_common_base": "Écrire les deux puissances avec la même base",
     "ineq_square_positive": "Multiplier par la racine puis élever les deux membres au carré",
@@ -22,6 +24,7 @@
   },
   "theory": {
     "abs_distance_ratio": "Avant de multiplier par le dénominateur, écartons les valeurs qui l’annulent. La différence des distances à deux points fixes ne dépasse pas la distance qui les sépare. Dans l’exemple, la distance à zéro dépasse de trois unités la distance à trois uniquement au point d’abscisse trois et à sa droite.",
+    "eq_real_partition": "On place sur la droite réelle toutes les bornes du domaine et les points critiques de la différence. Sur chaque intervalle ouvert, la différence garde un signe constant ou n’est pas définie. On retient uniquement les points et intervalles où les deux membres sont définis et égaux.",
     "log_substitution": "On exprime les logarithmes à l’aide d’une seule inconnue. Une fois ses valeurs trouvées, on revient à la variable initiale en utilisant la base, strictement positive et différente de un. On vérifie les arguments et les radicandes dans l’équation initiale.",
     "power_variable_base": "La puissance dépasse un si la base dépasse un et l’exposant est positif, ou si la base est strictement comprise entre zéro et un et l’exposant est négatif. Avec une base nulle, la puissance est nulle ou indéfinie.",
     "radical_sum_bound": "Les deux radicandes doivent être positifs ou nuls. En élevant la somme des racines quatrièmes à la puissance quatre, on obtient la somme des radicandes augmentée de termes positifs ou nuls. Ici les radicandes ont pour somme 34, alors que le membre de droite à la puissance quatre ne vaut que 16.",

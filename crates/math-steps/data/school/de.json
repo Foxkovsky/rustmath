@@ -1,6 +1,8 @@
 {
   "explanations": {
     "abs_distance_ratio": "Nullstellen des Nenners ausschließen und die Abstände vergleichen",
+    "eq_real_partition": "Die Zahlengerade an Definitionsgrenzen und kritischen Punkten zerlegen und die Lösungen auswählen",
+    "method_eq_real_partition": "Die Gleichung durch Zerlegung der reellen Zahlengeraden lösen",
     "ineq_nonzero_power": "Potenzen mit Exponent null durch eins ersetzen",
     "ineq_common_base": "Beide Potenzen mit derselben Basis schreiben",
     "ineq_square_positive": "Mit der Wurzel multiplizieren und beide Seiten quadrieren",
@@ -22,6 +24,7 @@
   },
   "theory": {
     "abs_distance_ratio": "Vor der Multiplikation mit dem Nenner schließen wir seine Nullstellen aus. Die Differenz der Abstände zu zwei festen Punkten ist höchstens so groß wie der Abstand zwischen ihnen. Im Beispiel ist der Abstand zur Null genau dann um drei größer als der Abstand zur Drei, wenn der Punkt auf der Drei oder rechts davon liegt.",
+    "eq_real_partition": "Wir markieren alle Definitionsgrenzen und kritischen Punkte der Differenz auf der Zahlengeraden. Auf jedem offenen Intervall behält die Differenz ein festes Vorzeichen oder ist nicht definiert. Wir wählen nur die Punkte und Intervalle aus, in denen beide Seiten definiert und gleich sind.",
     "log_substitution": "Wir drücken die Logarithmen durch eine einzige Unbekannte aus. Nach dem Lösen setzen wir mithilfe der positiven, von eins verschiedenen Basis zurück. In der Ausgangsgleichung prüfen wir alle Argumente und Radikanden.",
     "power_variable_base": "Eine Potenz ist größer als eins, wenn die Basis größer als eins und der Exponent positiv ist oder wenn die Basis zwischen null und eins liegt und der Exponent negativ ist. Bei der Basis null ist die Potenz null oder nicht definiert.",
     "radical_sum_bound": "Beide Radikanden müssen nichtnegativ sein. Die vierte Potenz der Summe der vierten Wurzeln ist die Summe der Radikanden zuzüglich nichtnegativer Mischterme. Hier ergeben die Radikanden zusammen 34, die vierte Potenz der rechten Seite ist aber nur 16.",
