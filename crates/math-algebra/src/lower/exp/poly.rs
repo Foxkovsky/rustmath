@@ -135,7 +135,7 @@ pub(in crate::lower) fn divide_root(
     Ok((p, mult))
 }
 
-pub(super) type ExpFactor = (Vec<(i64, usize)>, i8);
+pub(super) type ExpFactor = (Vec<((i64, i64), usize)>, i8);
 
 fn scan_power_roots(
     rem: &mut Poly,
@@ -171,9 +171,101 @@ fn scan_power_roots(
     Ok(())
 }
 
+fn poly_bit_limit(p: &Poly) -> usize {
+    p.coefficients()
+        .iter()
+        .map(Q::bits)
+        .max()
+        .unwrap_or(0)
+        .saturating_mul(2)
+        .saturating_add(16)
+        .min(MAX_EXP_BITS)
+}
+
+fn slice_gcd(rem: &Poly, q: usize, b: &mut Budget) -> Result<Option<Poly>> {
+    let cs = rem.coefficients();
+    let mut acc: Option<Poly> = None;
+    for j in 0..q {
+        let mut slice = Vec::with_capacity(cs.len() / q + 1);
+        let mut k = j;
+        while k < cs.len() {
+            slice.push(cs[k].clone());
+            k += q;
+        }
+        let p = Poly::from_coefficients(slice);
+        if p.is_zero() {
+            continue;
+        }
+        acc = Some(match acc {
+            None => p,
+            Some(prev) => prev.gcd(&p, b)?,
+        });
+        if acc.as_ref().is_some_and(Poly::is_constant) {
+            return Ok(None);
+        }
+    }
+    Ok(acc.filter(|g| !g.is_constant()))
+}
+
+fn divide_binomial(rem: &mut Poly, q: usize, c: &Q, b: &mut Budget) -> Result<usize> {
+    let mut cs = vec![Q::zero(); q + 1];
+    cs[0] = c.neg();
+    cs[q] = Q::one();
+    let binom = Poly::from_coefficients(cs);
+    let mut mult = 0usize;
+    while rem.degree().is_some_and(|d| d >= q) {
+        let (quo, r_poly) = rem.div_rem(&binom, b)?;
+        if !r_poly.is_zero() {
+            break;
+        }
+        *rem = quo;
+        mult += 1;
+    }
+    Ok(mult)
+}
+
+fn extract_fractional_power_roots(
+    rem: &mut Poly,
+    r: &Q,
+    roots: &mut Vec<((i64, i64), usize)>,
+    b: &mut Budget,
+) -> Result<()> {
+    let r_inv = Q::one().div(r, b)?;
+    let mut q = 2usize;
+    while rem.degree().is_some_and(|d| d >= q) {
+        if let Some(g) = slice_gcd(rem, q, b)? {
+            let (_, mut g_red) = strip_zero_roots(&g);
+            if !g_red.is_constant() {
+                let g_bits = poly_bit_limit(&g_red);
+                let mut cand = Vec::new();
+                let upper = cauchy_bound(&g_red, b)?;
+                scan_power_roots(&mut g_red, r, 1, &upper, g_bits, &mut cand, b)?;
+                if !g_red.is_constant() {
+                    let lower = inv_cauchy_bound(&g_red, b)?;
+                    scan_power_roots(&mut g_red, &r_inv, -1, &lower, g_bits, &mut cand, b)?;
+                }
+                for (p, _) in cand {
+                    if p.unsigned_abs().gcd(q as u64) != 1 {
+                        continue;
+                    }
+                    let Some(c) = rat_pow_checked(r, p, b)? else {
+                        continue;
+                    };
+                    let mult = divide_binomial(rem, q, &c, b)?;
+                    if mult > 0 {
+                        roots.push(((p, q as i64), mult));
+                    }
+                }
+            }
+        }
+        q += 1;
+    }
+    Ok(())
+}
+
 /// Factors a nonzero polynomial `p(t)` with respect to primitive `r > 1`:
-/// extracts every root `t = r^m` (`m in Z`) with multiplicity, and succeeds
-/// iff the remaining cofactor has zero roots on `(0, +inf)`.
+/// extracts every root `t = r^(p/q)` (`q >= 1`, `gcd(|p|, q) = 1`) with
+/// multiplicity, and succeeds iff the remaining cofactor has zero roots on `(0, +inf)`.
 pub(in crate::lower) fn factor_exp_poly(
     p: &Poly,
     r: &Q,
@@ -191,29 +283,28 @@ pub(in crate::lower) fn factor_exp_poly(
         };
         return Ok(Some((Vec::new(), s)));
     }
-    let bit_limit = rem
-        .coefficients()
-        .iter()
-        .map(Q::bits)
-        .max()
-        .unwrap_or(0)
-        .saturating_mul(2)
-        .saturating_add(16)
-        .min(MAX_EXP_BITS);
-    let mut roots = Vec::new();
+    let bit_limit = poly_bit_limit(&rem);
+    let mut int_roots = Vec::new();
     let (next, m0) = divide_root(rem, &Q::one(), b)?;
     rem = next;
     if m0 > 0 {
-        roots.push((0, m0));
+        int_roots.push((0, m0));
     }
     if !rem.is_constant() {
         let upper = cauchy_bound(&rem, b)?;
-        scan_power_roots(&mut rem, r, 1, &upper, bit_limit, &mut roots, b)?;
+        scan_power_roots(&mut rem, r, 1, &upper, bit_limit, &mut int_roots, b)?;
     }
     if !rem.is_constant() {
         let lower = inv_cauchy_bound(&rem, b)?;
         let r_inv = Q::one().div(r, b)?;
-        scan_power_roots(&mut rem, &r_inv, -1, &lower, bit_limit, &mut roots, b)?;
+        scan_power_roots(&mut rem, &r_inv, -1, &lower, bit_limit, &mut int_roots, b)?;
+    }
+    let mut roots: Vec<((i64, i64), usize)> = int_roots
+        .into_iter()
+        .map(|(m, mult)| ((m, 1), mult))
+        .collect();
+    if rem.degree().is_some_and(|d| d >= 2) {
+        extract_fractional_power_roots(&mut rem, r, &mut roots, b)?;
     }
     if !rem.is_constant() {
         let sf = rem.square_free(b)?;

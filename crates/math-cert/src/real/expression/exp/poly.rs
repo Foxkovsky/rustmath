@@ -121,7 +121,7 @@ pub(in crate::real::expression) fn divide_root(
     Ok((p, mult))
 }
 
-pub(super) type ExpFactor = (Vec<(i64, usize)>, i8);
+pub(super) type ExpFactor = (Vec<((i64, i64), usize)>, i8);
 
 fn scan_power_roots(
     rem: &mut P,
@@ -161,9 +161,101 @@ fn scan_power_roots(
     Ok(())
 }
 
-/// Factors nonzero `p(t)` over primitive `r > 1`: extracts all integer-power
-/// roots `t = r^m` and verifies via Sturm (`has_positive_roots`) that the
-/// cofactor has zero roots on `(0, +inf)`.
+fn poly_bit_limit(p: &[Q]) -> u64 {
+    p.iter()
+        .map(Q::width)
+        .max()
+        .unwrap_or(0)
+        .saturating_mul(2)
+        .saturating_add(16)
+        .min(MAX_EXP_BITS)
+}
+
+fn slice_gcd(rem: &[Q], q: usize, m: &mut Meter<'_>) -> Result<Option<P>> {
+    let mut acc: Option<P> = None;
+    for j in 0..q {
+        let cap = rem.len() / q + 1;
+        m.coefficients(cap)?;
+        let mut slice = Vec::with_capacity(cap);
+        let mut k = j;
+        while k < rem.len() {
+            slice.push(rem[k].clone());
+            k += q;
+        }
+        let p = poly_q::trim_zeros(slice);
+        if p.is_empty() {
+            continue;
+        }
+        acc = Some(match acc {
+            None => p,
+            Some(prev) => m.gcd(prev, p)?,
+        });
+        if acc.as_ref().is_some_and(|g| g.len() <= 1) {
+            return Ok(None);
+        }
+    }
+    Ok(acc.filter(|g| g.len() > 1))
+}
+
+fn divide_binomial(rem: &mut P, q: usize, c: &Q, m: &mut Meter<'_>) -> Result<usize> {
+    m.coefficients(q + 1)?;
+    let mut binom = vec![Q::zero(); q + 1];
+    binom[0] = c.neg();
+    binom[q] = Q::one();
+    let mut mult = 0usize;
+    while poly_deg(rem) >= q && rem.len() > 1 {
+        let (quo, r_poly) = m.divide(rem, &binom)?;
+        if !r_poly.is_empty() {
+            break;
+        }
+        *rem = quo;
+        mult += 1;
+    }
+    Ok(mult)
+}
+
+fn extract_fractional_power_roots(
+    rem: &mut P,
+    r: &Q,
+    roots: &mut Vec<((i64, i64), usize)>,
+    m: &mut Meter<'_>,
+) -> Result<()> {
+    let r_inv = Q::one().checked_div(r, m.bits())?;
+    let mut q = 2usize;
+    while rem.len() > 1 && poly_deg(rem) >= q {
+        if let Some(g) = slice_gcd(rem, q, m)? {
+            let (_, mut g_red) = strip_zero_roots(&g);
+            if g_red.len() > 1 {
+                let g_bits = poly_bit_limit(&g_red);
+                let mut cand = Vec::new();
+                let upper = cauchy_bound(&g_red, m)?;
+                scan_power_roots(&mut g_red, r, 1, &upper, g_bits, &mut cand, m)?;
+                if g_red.len() > 1 {
+                    let lower = inv_cauchy_bound(&g_red, m)?;
+                    scan_power_roots(&mut g_red, &r_inv, -1, &lower, g_bits, &mut cand, m)?;
+                }
+                for (p, _) in cand {
+                    if p.unsigned_abs().gcd(q as u64) != 1 {
+                        continue;
+                    }
+                    let Some(c) = rat_pow_checked(r, p, m)? else {
+                        continue;
+                    };
+                    let mult = divide_binomial(rem, q, &c, m)?;
+                    if mult > 0 {
+                        roots.push(((p, q as i64), mult));
+                    }
+                }
+            }
+        }
+        q += 1;
+    }
+    Ok(())
+}
+
+/// Factors nonzero `p(t)` over primitive `r > 1`: extracts all rational-power
+/// roots `t = r^(p/q)` (`q >= 1`, `gcd(|p|, q) = 1`) and verifies via Sturm
+/// (`has_positive_roots`) that the cofactor has zero roots on `(0, +inf)`.
 pub(super) fn factor_exp_poly(p: &[Q], r: &Q, m: &mut Meter<'_>) -> Result<Option<ExpFactor>> {
     if p.is_empty() || *r <= Q::one() {
         return Ok(None);
@@ -173,28 +265,28 @@ pub(super) fn factor_exp_poly(p: &[Q], r: &Q, m: &mut Meter<'_>) -> Result<Optio
         let s = rem.first().map_or(0, Q::sign_i8);
         return Ok(Some((Vec::new(), s)));
     }
-    let bit_limit = rem
-        .iter()
-        .map(Q::width)
-        .max()
-        .unwrap_or(0)
-        .saturating_mul(2)
-        .saturating_add(16)
-        .min(MAX_EXP_BITS);
-    let mut roots = Vec::new();
+    let bit_limit = poly_bit_limit(&rem);
+    let mut int_roots = Vec::new();
     let (next, m0) = divide_root(rem, &Q::one(), m)?;
     rem = next;
     if m0 > 0 {
-        roots.push((0, m0));
+        int_roots.push((0, m0));
     }
     if rem.len() > 1 {
         let upper = cauchy_bound(&rem, m)?;
-        scan_power_roots(&mut rem, r, 1, &upper, bit_limit, &mut roots, m)?;
+        scan_power_roots(&mut rem, r, 1, &upper, bit_limit, &mut int_roots, m)?;
     }
     if rem.len() > 1 {
         let lower = inv_cauchy_bound(&rem, m)?;
         let r_inv = Q::one().checked_div(r, m.bits())?;
-        scan_power_roots(&mut rem, &r_inv, -1, &lower, bit_limit, &mut roots, m)?;
+        scan_power_roots(&mut rem, &r_inv, -1, &lower, bit_limit, &mut int_roots, m)?;
+    }
+    let mut roots: Vec<((i64, i64), usize)> = int_roots
+        .into_iter()
+        .map(|(k, mult)| ((k, 1), mult))
+        .collect();
+    if rem.len() > 2 {
+        extract_fractional_power_roots(&mut rem, r, &mut roots, m)?;
     }
     if rem.len() > 1 && has_positive_roots(&rem, m)? {
         return Ok(None);
@@ -329,8 +421,8 @@ pub(in crate::real::expression) fn eval_exp_poly(
     };
     let mut out = vec![Some(rem_sign); line.len()];
     let bits = m.bits();
-    for (root_m, mult) in roots {
-        let target = const_alg(Q::from_pair(root_m, 1, bits)?, line);
+    for ((root_p, root_q), mult) in roots {
+        let target = const_alg(Q::from_pair(root_p, root_q, bits)?, line);
         let cmp = ratio_exp.compare(&target, line, m)?;
         let even = mult.is_multiple_of(2);
         for (slot, c) in out.iter_mut().zip(cmp) {

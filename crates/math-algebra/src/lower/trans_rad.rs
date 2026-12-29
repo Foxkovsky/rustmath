@@ -151,8 +151,8 @@ impl TransCoord {
                         "exponential radical polynomial has non-algebraic roots",
                     ));
                 };
-                for (m, _) in roots {
-                    cover.compare(ratio_exp, &const_alg(Q::from(m)), b)?;
+                for ((p, q), _) in roots {
+                    cover.compare(ratio_exp, &const_alg(Q::ratio(p, q)?), b)?;
                 }
                 Ok(())
             }

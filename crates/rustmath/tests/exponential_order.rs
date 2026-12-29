@@ -273,3 +273,48 @@ fn tampered_exponential_certificates_are_rejected() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn fractional_power_roots_in_exponential_polynomials_and_radicals() -> Result<()> {
+    solves(&[
+        (r"(4^x-2)(2^x-4)\le 0", REAL, r"[\frac{1}{2},2]"),
+        (r"(4^x-2)^2\le 0", REAL, r"\{\frac{1}{2}\}"),
+        (
+            r"(8^x-2)(4^x-8)(2^x-\frac{1}{2})=0",
+            REAL,
+            r"\{-1,\frac{1}{3},\frac{3}{2}\}",
+        ),
+        (r"(4^x-\frac{1}{8})(2^x-1)<0", REAL, r"(-\frac{3}{2},0)"),
+        (r"16^x-4\le 0", REAL, r"(-\infty,\frac{1}{2}]"),
+        (
+            r"\frac{4^x-2}{(4^x-2)(2^x-4)}<0",
+            r"(-\infty,\frac{1}{2}) \cup (\frac{1}{2},2) \cup (2,\infty)",
+            r"(-\infty,\frac{1}{2}) \cup (\frac{1}{2},2)",
+        ),
+        (
+            r"\sqrt{4^x-2}\cdot (x-2)\le 0",
+            r"[\frac{1}{2},\infty)",
+            r"[\frac{1}{2},2]",
+        ),
+        (
+            r"\sqrt{4^x-2}\cdot (2^x-4)\le 0",
+            r"[\frac{1}{2},\infty)",
+            r"[\frac{1}{2},2]",
+        ),
+        (r"|4^x-2|\le 2", REAL, r"(-\infty,1]"),
+    ])?;
+    let s = Session::default();
+    let b = &mut s.budget();
+    let checked = s.solve(r"(4^x-2)(2^x-4)\le 0", b)?;
+    let wire = checked.export(b)?;
+    let tampered = wire.replacen("\"1/2\"", "\"1/3\"", 1);
+    assert_ne!(tampered, wire);
+    assert!(
+        s.verify_certificate(Query::solve(&checked.statement().left), &tampered, b)
+            .is_err()
+    );
+    for bad in [r"(4^x-3)(2^x-4)=0", r"(8^x-3)(2^x-1)\le 0", r"4^x+2^x-3=0"] {
+        assert!(s.solve(bad, &mut s.budget()).is_err(), "{bad}");
+    }
+    Ok(())
+}

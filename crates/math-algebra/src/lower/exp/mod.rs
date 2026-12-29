@@ -402,8 +402,8 @@ impl Exp {
             let Some((roots, _)) = factor_exp_poly(p, &self.ratio_base, b)? else {
                 return Err(Error::Unsupported("exponential hole not algebraic"));
             };
-            for (m, _) in roots {
-                let target = const_alg(Q::from(m));
+            for ((p, q), _) in roots {
+                let target = const_alg(Q::ratio(p, q)?);
                 cover.compare(&self.ratio_exp, &target, b)?;
             }
         }
@@ -418,8 +418,8 @@ impl Exp {
         let Some((roots, _)) = factor_exp_poly(&self.num, &self.ratio_base, b)? else {
             return Err(Error::Unsupported("exponential root not algebraic"));
         };
-        for (m, _) in roots {
-            let target = const_alg(Q::from(m));
+        for ((p, q), _) in roots {
+            let target = const_alg(Q::ratio(p, q)?);
             cover.compare(&self.ratio_exp, &target, b)?;
         }
         Ok(())
