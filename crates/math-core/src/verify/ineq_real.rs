@@ -371,11 +371,11 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> 
     let w = match proof {
         RealOrderProof::Direct(w) => w,
         RealOrderProof::LogLevel(w) => {
-            if step.detail.is_some() {
-                return None;
-            }
             let level = super::ineq_outer_log_verify::level(ctx.original_problem, &var)?;
-            return check_coordinate(&level, &var, w, submitted);
+            let (op, query) = request(&level, &var)?;
+            let report = real::replay(&query, w, real::Limits::default()).ok()?;
+            answer(op, &report.cells, w, submitted)?;
+            return chart(step, &var, op, &report.cells, w);
         }
         RealOrderProof::Logarithm { witness, intervals } => {
             if step.detail.is_some() {

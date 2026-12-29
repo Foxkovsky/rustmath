@@ -1,4 +1,4 @@
-//! Sign-rationalization parser for reducible-base logarithmic sums and rational factors.
+//! Sign-rationalization parser for reducible-base logarithmic sums.
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
@@ -35,76 +35,6 @@ pub(super) fn has_var_log(expr: &Expr, var: &SymbolId) -> bool {
         Expr::Rel(_, a, b) => has_var_log(a, var) || has_var_log(b, var),
         _ => false,
     }
-}
-
-pub(super) fn rationalize_factor(
-    expr: &Expr,
-    var: &SymbolId,
-) -> Result<Option<FactorSign>, Unsupported> {
-    if let Expr::Func(FuncKind::Sqrt, args) = expr
-        && args.len() == 1
-        && !has_var_log(&args[0], var)
-    {
-        return rationalize_sqrt_factor(&args[0], var);
-    }
-    if !has_var_log(expr, var) {
-        let Some(rf) = extract_rational(expr, var)? else {
-            return Ok(None);
-        };
-        let sign_poly = rf.numer.checked_mul(&rf.denom)?;
-        if sign_poly.degree().unwrap_or(0) > MAX_DEG {
-            return Ok(None);
-        }
-        let (mut neq_polys, mut guards) = (Vec::new(), Vec::new());
-        if rf.denom.degree().unwrap_or(0) > 0 {
-            neq_polys.push(rf.denom.clone());
-            guards.push(Constraint::non_zero(rf.denom.to_expr(var)));
-        }
-        return Ok(Some(FactorSign {
-            sign_poly,
-            pos_polys: Vec::new(),
-            nonneg_polys: Vec::new(),
-            neq_polys,
-            guards,
-        }));
-    }
-    rationalize_log_sum(expr, var)
-}
-
-fn rationalize_sqrt_factor(
-    radicand: &Expr,
-    var: &SymbolId,
-) -> Result<Option<FactorSign>, Unsupported> {
-    let Some(rf) = extract_rational(&canon(radicand)?, var)? else {
-        return Ok(None);
-    };
-    let sign_poly = rf.numer.checked_mul(&rf.denom)?;
-    if sign_poly.degree().unwrap_or(0) > MAX_DEG {
-        return Ok(None);
-    }
-    if !radicand.free_symbols().contains(var) {
-        let ok = !rf.denom.is_zero() && sign_poly.leading_coeff().is_none_or(|c| !c.is_negative());
-        return Ok(ok.then_some(FactorSign {
-            sign_poly,
-            pos_polys: Vec::new(),
-            nonneg_polys: Vec::new(),
-            neq_polys: Vec::new(),
-            guards: Vec::new(),
-        }));
-    }
-    let (mut neq_polys, mut guards) =
-        (Vec::new(), vec![Constraint::non_negative(radicand.clone())]);
-    if rf.denom.degree().unwrap_or(0) > 0 {
-        neq_polys.push(rf.denom.clone());
-        push_unique(&mut guards, Constraint::non_zero(rf.denom.to_expr(var)));
-    }
-    Ok(Some(FactorSign {
-        sign_poly: sign_poly.clone(),
-        pos_polys: Vec::new(),
-        nonneg_polys: vec![sign_poly],
-        neq_polys,
-        guards,
-    }))
 }
 
 struct LogTerm {

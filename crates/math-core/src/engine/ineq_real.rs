@@ -120,6 +120,12 @@ pub(super) struct Partition {
     cells: Vec<Cell>,
 }
 
+impl Partition {
+    pub(super) fn chart(&self, var: &SymbolId) -> Option<StepDetail> {
+        chart(var, self.op, &self.cells, &self.witness)
+    }
+}
+
 pub(super) fn partition(problem: &Expr, var: &SymbolId) -> Option<Partition> {
     let (op, query) = request(problem, var)?;
     let witness = algebra_order::propose(&query)?;

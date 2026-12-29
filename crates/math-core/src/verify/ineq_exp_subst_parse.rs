@@ -191,33 +191,3 @@ fn flatten_add_expr(expr: &Expr, out: &mut Vec<Expr>) {
         _ => out.push(expr.clone()),
     }
 }
-
-pub(super) fn split_frac(expr: &Expr) -> Option<(Expr, Expr)> {
-    let Expr::Mul(xs) = expr else {
-        if let Expr::Pow(b, e) = expr
-            && eval_const_exp_rat(e, 0).is_some_and(|r| r == Rat::from_i64(-1))
-        {
-            return Some((Expr::int(1), b.as_ref().clone()));
-        }
-        return None;
-    };
-    let (mut nums, mut dens) = (Vec::new(), Vec::new());
-    for x in xs {
-        if let Expr::Pow(b, e) = x
-            && eval_const_exp_rat(e, 0).is_some_and(|r| r == Rat::from_i64(-1))
-        {
-            dens.push(b.as_ref().clone());
-        } else {
-            nums.push(x.clone());
-        }
-    }
-    if dens.len() != 1 {
-        return None;
-    }
-    let num = match nums.len() {
-        0 => Expr::int(1),
-        1 => nums.remove(0),
-        _ => Expr::mul(nums),
-    };
-    Some((num, dens.remove(0)))
-}

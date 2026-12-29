@@ -1,4 +1,4 @@
-//! Independent TCB parser for sign rationalization of reducible-base log sums and factors.
+//! Independent TCB parser for sign rationalization of reducible-base log sums.
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
@@ -35,69 +35,6 @@ pub(super) fn has_var_log(expr: &Expr, var: &SymbolId) -> bool {
         Expr::Rel(_, a, b) => has_var_log(a, var) || has_var_log(b, var),
         _ => false,
     }
-}
-
-pub(super) fn rat_factor(expr: &Expr, var: &SymbolId) -> Option<FactorSign> {
-    if let Expr::Func(FuncKind::Sqrt, args) = expr
-        && args.len() == 1
-        && !has_var_log(&args[0], var)
-    {
-        return rat_sqrt_factor(&args[0], var);
-    }
-    if !has_var_log(expr, var) {
-        let (num, den) = rational_eval::univariate_fraction(expr, &Expr::int(0), var)?;
-        let sign_poly = num.checked_mul(&den).ok()?;
-        if sign_poly.degree().unwrap_or(0) > MAX_DEG {
-            return None;
-        }
-        let mut neq_polys = Vec::new();
-        if den.degree().unwrap_or(0) > 0 {
-            neq_polys.push(den);
-        }
-        return Some(FactorSign {
-            sign_poly,
-            pos_polys: Vec::new(),
-            nonneg_polys: Vec::new(),
-            neq_polys,
-            req_pos: Vec::new(),
-            req_nonneg: Vec::new(),
-            req_neq: Vec::new(),
-        });
-    }
-    rat_log_sum(expr, var)
-}
-
-fn rat_sqrt_factor(radicand: &Expr, var: &SymbolId) -> Option<FactorSign> {
-    let (num, den) = rational_eval::univariate_fraction(radicand, &Expr::int(0), var)?;
-    let sign_poly = num.checked_mul(&den).ok()?;
-    if sign_poly.degree().unwrap_or(0) > MAX_DEG {
-        return None;
-    }
-    if !radicand.free_symbols().contains(var) {
-        let ok = !den.is_zero() && sign_poly.leading_coeff().is_none_or(|c| !c.is_negative());
-        return ok.then_some(FactorSign {
-            sign_poly,
-            pos_polys: Vec::new(),
-            nonneg_polys: Vec::new(),
-            neq_polys: Vec::new(),
-            req_pos: Vec::new(),
-            req_nonneg: Vec::new(),
-            req_neq: Vec::new(),
-        });
-    }
-    let mut neq_polys = Vec::new();
-    if den.degree().unwrap_or(0) > 0 {
-        neq_polys.push(den);
-    }
-    Some(FactorSign {
-        sign_poly: sign_poly.clone(),
-        pos_polys: Vec::new(),
-        nonneg_polys: vec![sign_poly],
-        neq_polys,
-        req_pos: Vec::new(),
-        req_nonneg: vec![radicand.clone()],
-        req_neq: Vec::new(),
-    })
 }
 
 fn flatten_logs(

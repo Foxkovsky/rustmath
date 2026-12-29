@@ -45,6 +45,38 @@ pub(crate) struct Prepared {
     pub missing: bool,
 }
 
+fn sanitized_id(raw: &Value) -> &Value {
+    match raw {
+        Value::String(_) | Value::Number(_) | Value::Null => raw,
+        _ => &Value::Null,
+    }
+}
+
+fn catch_prepare<F>(request: &Value, f: F) -> Result<Value, Prepared>
+where
+    F: FnOnce() -> Value,
+{
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|_| {
+        let bytes = if request.is_object() && request.get("id").is_none() {
+            Vec::new()
+        } else {
+            failure(
+                sanitized_id(&request["id"]),
+                -32603,
+                "Internal error while evaluating request",
+            )
+            .to_string()
+            .into_bytes()
+        };
+        Prepared {
+            next: None,
+            bytes,
+            #[cfg(feature = "streamable-http")]
+            missing: false,
+        }
+    })
+}
+
 impl Server {
     #[cfg(feature = "streamable-http")]
     pub(crate) fn for_request(&mut self, revision: Option<&'static str>) {
@@ -54,7 +86,10 @@ impl Server {
     /// can discard the transaction without refunding actual work.
     pub(crate) fn prepare(&self, request: &Value, cancel: Cancellation) -> Prepared {
         let mut candidate = self.clone();
-        let reply = candidate.handle(request, cancel);
+        let reply = match catch_prepare(request, || candidate.handle(request, cancel)) {
+            Ok(reply) => reply,
+            Err(prepared) => return prepared,
+        };
         let Some(bytes) = crate::wire::encode(&reply) else {
             let error = failure(
                 &request["id"],
@@ -166,5 +201,48 @@ impl Server {
             "protocolVersion":revision, "serverInfo":identity(), "capabilities":capabilities(),
             "instructions":"Write all mathematical inputs in LaTeX. Inspect the interpretation, verdict, domain and obligations. A checked implication can still have extra candidates."
         }})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::panic)]
+    fn panic_in_prepare_returns_internal_error_without_advancing_state() {
+        let req = json!({"jsonrpc": "2.0", "id": 42, "method": "tools/list"});
+        let Err(prepared) = catch_prepare(&req, || -> Value { panic!("simulated kernel panic") })
+        else {
+            unreachable!();
+        };
+        assert!(prepared.next.is_none());
+        let body: Value = serde_json::from_slice(&prepared.bytes).unwrap_or(Value::Null);
+        assert_eq!(body["jsonrpc"], "2.0");
+        assert_eq!(body["id"], 42);
+        assert_eq!(body["error"]["code"], -32603);
+
+        // Notification without "id" must not produce a JSON-RPC reply body.
+        let notif = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+        let Err(notif_out) = catch_prepare(&notif, || -> Value { panic!("simulated") }) else {
+            unreachable!();
+        };
+        assert!(notif_out.next.is_none());
+        assert!(notif_out.bytes.is_empty());
+
+        // Non-scalar "id" is sanitized to null, and server state stays usable afterwards.
+        let bad_id = json!({"jsonrpc": "2.0", "id": {"bad": true}, "method": "tools/list"});
+        let Err(bad_out) = catch_prepare(&bad_id, || -> Value { panic!("simulated") }) else {
+            unreachable!();
+        };
+        let bad_body: Value = serde_json::from_slice(&bad_out.bytes).unwrap_or(Value::Null);
+        assert!(bad_body["id"].is_null());
+        assert_eq!(bad_body["error"]["code"], -32603);
+
+        let server = Server::default();
+        let ping = json!({"jsonrpc": "2.0", "id": 43, "method": "ping"});
+        let after = server.prepare(&ping, Cancellation::default());
+        let ok_body: Value = serde_json::from_slice(&after.bytes).unwrap_or(Value::Null);
+        assert!(ok_body.get("result").is_some());
     }
 }

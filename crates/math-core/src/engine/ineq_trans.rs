@@ -256,16 +256,21 @@ fn logarithmic(
         let steps = super::ineq_steps::log_steps(current, var, argument, &critical);
         return Ok(result.map(|outcome| super::ineq_steps::prepend(outcome, steps)));
     }
-    super::ineq_trans_rat::non_poly_log_ineq(
-        current,
-        problem,
-        op,
-        original_op,
-        argument,
-        base,
-        constant,
-        var,
-    )
+    if let Expr::Func(FuncKind::Abs, args) = argument
+        && let [inner] = args.as_slice()
+    {
+        return super::ineq_trans_cmp::abs_log_ineq(
+            current,
+            problem,
+            op,
+            original_op,
+            inner,
+            base,
+            constant,
+            var,
+        );
+    }
+    Ok(None)
 }
 
 /// Solves `log_b(a*x + c) op k` when `b^k` is a positive non-surd constant (such as `e^(-2)`).

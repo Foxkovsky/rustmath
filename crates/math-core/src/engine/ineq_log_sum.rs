@@ -1,5 +1,5 @@
-//! Generalized reducible-base logarithmic sum, quotient, product, and
-//! squared/abs single-log inequality solver via exact sign rationalization.
+//! Generalized reducible-base logarithmic sum and squared/abs single-log
+//! inequality solver via exact sign rationalization.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
@@ -12,7 +12,7 @@ use crate::poly::unipoly::UniPoly;
 use super::exp_subst_common::eval_const_rat;
 use super::ineq_extra::{finish, intervals_from_checks, relation, roots_of, sorted_roots};
 use super::ineq_log_sum_parse::{
-    FactorSign, MAX_DEG, has_var_log, push_unique, rationalize_factor, rationalize_log_sum,
+    FactorSign, MAX_DEG, has_var_log, push_unique, rationalize_log_sum,
 };
 use super::kernels::KernelOutcome;
 use super::m2_sign_chart::{self, ChartPoint};
@@ -96,7 +96,7 @@ fn product_sign(polys: &[UniPoly], pt: &QuadSurd) -> Result<Ordering, Unsupporte
     Ok(sign)
 }
 
-/// Solves reducible-base log-sum, log-fraction, and squared/abs log inequalities.
+/// Solves reducible-base log-sum and squared/abs log inequalities.
 pub(super) fn solve_log_rationalized(
     current: &Expr,
     problem: &Expr,
@@ -135,25 +135,6 @@ pub(super) fn build_plan(
     if let Some(p) = try_squared_or_abs_log(op.converse(), right, left, var)? {
         return Ok(Some(p));
     }
-    if let Some(p) = try_recip_diff(op, left, right, var)? {
-        return Ok(Some(p));
-    }
-    if let Some(p) = try_log_quot_const(op, left, right, var)? {
-        return Ok(Some(p));
-    }
-    if let Some(p) = try_log_quot_const(op.converse(), right, left, var)? {
-        return Ok(Some(p));
-    }
-    if matches!(right, Expr::Int(v) if v.is_zero())
-        && let Some(p) = try_product_quotient(op, left, var)?
-    {
-        return Ok(Some(p));
-    }
-    if matches!(left, Expr::Int(v) if v.is_zero())
-        && let Some(p) = try_product_quotient(op.converse(), right, var)?
-    {
-        return Ok(Some(p));
-    }
     let diff = Expr::add(vec![
         left.clone(),
         Expr::mul(vec![Expr::int(-1), right.clone()]),
@@ -184,10 +165,7 @@ fn empty_plan(op: RelOp) -> RationalizedIneq {
     }
 }
 
-fn absorb_factor(plan: &mut RationalizedIneq, sub: FactorSign, is_den: bool) {
-    if is_den {
-        push_unique(&mut plan.neq_polys, sub.sign_poly.clone());
-    }
+fn absorb_factor(plan: &mut RationalizedIneq, sub: FactorSign) {
     plan.equiv_factors.push(sub.sign_poly);
     for p in sub.pos_polys {
         push_unique(&mut plan.pos_polys, p);
@@ -201,41 +179,6 @@ fn absorb_factor(plan: &mut RationalizedIneq, sub: FactorSign, is_den: bool) {
     for g in sub.guards {
         push_unique(&mut plan.guards, g);
     }
-}
-
-fn try_log_quot_const(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<RationalizedIneq>, Unsupported> {
-    let Some(c) = eval_const_rat(right) else {
-        return Ok(None);
-    };
-    if c.is_zero() {
-        return Ok(None);
-    }
-    let Some((num, den)) = split_frac(left) else {
-        return Ok(None);
-    };
-    if !den.free_symbols().contains(var) {
-        return Ok(None);
-    }
-    let Some(sub_den) = rationalize_log_sum(&den, var)? else {
-        return Ok(None);
-    };
-    let diff = Expr::add(vec![
-        num,
-        Expr::mul(vec![rat_expr(&c.neg_val()), den.clone()]),
-    ]);
-    let Some(sub_num) = rationalize_log_sum(&diff, var)? else {
-        return Ok(None);
-    };
-    let mut plan = empty_plan(op);
-    absorb_factor(&mut plan, sub_num, false);
-    absorb_factor(&mut plan, sub_den, true);
-    push_unique(&mut plan.guards, Constraint::non_zero(den));
-    Ok(Some(plan))
 }
 
 fn try_squared_or_abs_log(
@@ -274,104 +217,7 @@ fn try_squared_or_abs_log(
         let Some(sub) = rationalize_log_sum(factor, var)? else {
             return Ok(None);
         };
-        absorb_factor(&mut plan, sub, false);
+        absorb_factor(&mut plan, sub);
     }
     Ok(Some(plan))
-}
-
-fn try_recip_diff(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Result<Option<RationalizedIneq>, Unsupported> {
-    let (Some((n1, d1)), Some((n2, d2))) = (split_frac(left), split_frac(right)) else {
-        return Ok(None);
-    };
-    if !d1.free_symbols().contains(var) && !d2.free_symbols().contains(var) {
-        return Ok(None);
-    }
-    let (Some(c1), Some(c2)) = (eval_const_rat(&n1), eval_const_rat(&n2)) else {
-        return Ok(None);
-    };
-    let num_expr = Expr::add(vec![
-        Expr::mul(vec![rat_expr(&c1), d2.clone()]),
-        Expr::mul(vec![rat_expr(&c2.neg_val()), d1.clone()]),
-    ]);
-    let mut plan = empty_plan(op);
-    for (expr, is_den) in [(&num_expr, false), (&d1, true), (&d2, true)] {
-        let Some(sub) = rationalize_factor(expr, var)? else {
-            return Ok(None);
-        };
-        absorb_factor(&mut plan, sub, is_den);
-    }
-    for d in [d1, d2] {
-        if d.free_symbols().contains(var) {
-            push_unique(&mut plan.guards, Constraint::non_zero(d));
-        }
-    }
-    Ok(Some(plan))
-}
-
-fn split_frac(expr: &Expr) -> Option<(Expr, Expr)> {
-    let Expr::Mul(xs) = expr else {
-        if let Expr::Pow(b, e) = expr
-            && eval_const_rat(e).is_some_and(|r| r == Rat::from_i64(-1))
-        {
-            return Some((Expr::int(1), b.as_ref().clone()));
-        }
-        return None;
-    };
-    let (mut nums, mut dens) = (Vec::new(), Vec::new());
-    for x in xs {
-        if let Expr::Pow(b, e) = x
-            && eval_const_rat(e).is_some_and(|r| r == Rat::from_i64(-1))
-        {
-            dens.push(b.as_ref().clone());
-        } else {
-            nums.push(x.clone());
-        }
-    }
-    if dens.len() != 1 {
-        return None;
-    }
-    let num = match nums.len() {
-        0 => Expr::int(1),
-        1 => nums.remove(0),
-        _ => Expr::mul(nums),
-    };
-    Some((num, dens.remove(0)))
-}
-
-fn try_product_quotient(
-    op: RelOp,
-    expr: &Expr,
-    var: &SymbolId,
-) -> Result<Option<RationalizedIneq>, Unsupported> {
-    let mut factors = Vec::new();
-    collect_mul_factors(expr, false, &mut factors);
-    if factors.len() < 2 {
-        return Ok(None);
-    }
-    let mut plan = empty_plan(op);
-    for (f, is_den) in factors {
-        let Some(sub) = rationalize_factor(&f, var)? else {
-            return Ok(None);
-        };
-        absorb_factor(&mut plan, sub, is_den);
-        if is_den && f.free_symbols().contains(var) {
-            push_unique(&mut plan.guards, Constraint::non_zero(f));
-        }
-    }
-    Ok(Some(plan))
-}
-
-fn collect_mul_factors(expr: &Expr, in_den: bool, out: &mut Vec<(Expr, bool)>) {
-    match expr {
-        Expr::Mul(xs) => xs.iter().for_each(|x| collect_mul_factors(x, in_den, out)),
-        Expr::Pow(b, e) if eval_const_rat(e).is_some_and(|r| r == Rat::from_i64(-1)) => {
-            collect_mul_factors(b, !in_den, out);
-        }
-        _ => out.push((expr.clone(), in_den)),
-    }
 }

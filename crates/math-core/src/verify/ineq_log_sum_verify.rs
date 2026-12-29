@@ -1,5 +1,5 @@
-//! Independent TCB verification for reducible-base logarithmic sum, quotient,
-//! product, and squared/abs single-log inequalities.
+//! Independent TCB verification for reducible-base logarithmic sum and
+//! squared/abs single-log inequalities.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
@@ -10,8 +10,7 @@ use crate::num::Rat;
 use crate::poly::unipoly::UniPoly;
 
 use super::exp_subst_eval::{eval_const_exp_rat, rat_expr};
-use super::ineq_exp_subst_parse::split_frac;
-use super::ineq_log_sum_parse::{FactorSign, MAX_DEG, has_var_log, rat_factor, rat_log_sum};
+use super::ineq_log_sum_parse::{FactorSign, MAX_DEG, has_var_log, rat_log_sum};
 use super::ineq_varbase_verify::{assemble_intervals, intervals_match};
 
 use super::interval_scan::{cell_samples, rel_parts, roots_of, sorted_critical};
@@ -156,25 +155,6 @@ pub(super) fn build_model(
     if let Some(m) = try_sq_abs(op.converse(), right, left, var) {
         return Some(m);
     }
-    if let Some(m) = try_recip_diff(op, left, right, var) {
-        return Some(m);
-    }
-    if let Some(m) = try_log_quot_const(op, left, right, var) {
-        return Some(m);
-    }
-    if let Some(m) = try_log_quot_const(op.converse(), right, left, var) {
-        return Some(m);
-    }
-    if matches!(right, Expr::Int(v) if v.is_zero())
-        && let Some(m) = try_prod_quot(op, left, var)
-    {
-        return Some(m);
-    }
-    if matches!(left, Expr::Int(v) if v.is_zero())
-        && let Some(m) = try_prod_quot(op.converse(), right, var)
-    {
-        return Some(m);
-    }
     let diff = Expr::add(vec![
         left.clone(),
         Expr::mul(vec![Expr::int(-1), right.clone()]),
@@ -211,10 +191,7 @@ fn push_unique_poly(vec: &mut Vec<UniPoly>, p: UniPoly) {
     }
 }
 
-fn absorb(model: &mut LogSignModel, sub: FactorSign, is_den: bool) {
-    if is_den {
-        push_unique_poly(&mut model.neq_polys, sub.sign_poly.clone());
-    }
+fn absorb(model: &mut LogSignModel, sub: FactorSign) {
     model.equiv_factors.push(sub.sign_poly);
     for p in sub.pos_polys {
         push_unique_poly(&mut model.pos_polys, p);
@@ -228,33 +205,6 @@ fn absorb(model: &mut LogSignModel, sub: FactorSign, is_den: bool) {
     model.req_pos.extend(sub.req_pos);
     model.req_nonneg.extend(sub.req_nonneg);
     model.req_neq.extend(sub.req_neq);
-}
-
-fn try_log_quot_const(
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-) -> Option<LogSignModel> {
-    let c = eval_const_exp_rat(right, 0)?;
-    if c.is_zero() {
-        return None;
-    }
-    let (num, den) = split_frac(left)?;
-    if !den.free_symbols().contains(var) {
-        return None;
-    }
-    let sub_den = rat_log_sum(&den, var)?;
-    let diff = Expr::add(vec![
-        num,
-        Expr::mul(vec![rat_expr(&c.neg_val()), den.clone()]),
-    ]);
-    let sub_num = rat_log_sum(&diff, var)?;
-    let mut model = empty_model(op);
-    absorb(&mut model, sub_num, false);
-    absorb(&mut model, sub_den, true);
-    model.req_neq.push(den);
-    Some(model)
 }
 
 fn try_sq_abs(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<LogSignModel> {
@@ -281,57 +231,9 @@ fn try_sq_abs(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<Lo
     let f2 = Expr::add(vec![inner, b_expr]);
     let mut model = empty_model(op);
     for f in [&f1, &f2] {
-        absorb(&mut model, rat_log_sum(f, var)?, false);
+        absorb(&mut model, rat_log_sum(f, var)?);
     }
     Some(model)
-}
-
-fn try_recip_diff(op: RelOp, left: &Expr, right: &Expr, var: &SymbolId) -> Option<LogSignModel> {
-    let ((n1, d1), (n2, d2)) = (split_frac(left)?, split_frac(right)?);
-    if !d1.free_symbols().contains(var) && !d2.free_symbols().contains(var) {
-        return None;
-    }
-    let (c1, c2) = (eval_const_exp_rat(&n1, 0)?, eval_const_exp_rat(&n2, 0)?);
-    let num_expr = Expr::add(vec![
-        Expr::mul(vec![rat_expr(&c1), d2.clone()]),
-        Expr::mul(vec![rat_expr(&c2.neg_val()), d1.clone()]),
-    ]);
-    let mut model = empty_model(op);
-    for (e, is_den) in [(&num_expr, false), (&d1, true), (&d2, true)] {
-        absorb(&mut model, rat_factor(e, var)?, is_den);
-    }
-    for d in [d1, d2] {
-        if d.free_symbols().contains(var) {
-            model.req_neq.push(d);
-        }
-    }
-    Some(model)
-}
-
-fn try_prod_quot(op: RelOp, expr: &Expr, var: &SymbolId) -> Option<LogSignModel> {
-    let mut factors = Vec::new();
-    collect_mul(expr, false, &mut factors);
-    if factors.len() < 2 {
-        return None;
-    }
-    let mut model = empty_model(op);
-    for (f, is_den) in factors {
-        absorb(&mut model, rat_factor(&f, var)?, is_den);
-        if is_den && f.free_symbols().contains(var) {
-            model.req_neq.push(f);
-        }
-    }
-    Some(model)
-}
-
-fn collect_mul(expr: &Expr, in_den: bool, out: &mut Vec<(Expr, bool)>) {
-    match expr {
-        Expr::Mul(xs) => xs.iter().for_each(|x| collect_mul(x, in_den, out)),
-        Expr::Pow(b, e) if eval_const_exp_rat(e, 0).is_some_and(|r| r == Rat::from_i64(-1)) => {
-            collect_mul(b, !in_den, out);
-        }
-        _ => out.push((expr.clone(), in_den)),
-    }
 }
 
 /// Critical points for a reducible-base log inequality member inside an inequality system.

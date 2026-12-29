@@ -119,9 +119,7 @@ pub(super) fn same_base_log(
         UniPoly::from_expr(left_arg, var)?,
         UniPoly::from_expr(right_arg, var)?,
     ) else {
-        return super::ineq_trans_rat::rational_same_base_log(
-            current, problem, op, left_arg, right_arg, base, var,
-        );
+        return Ok(None);
     };
     let Some(order) = base_order(base)? else {
         return Ok(None);

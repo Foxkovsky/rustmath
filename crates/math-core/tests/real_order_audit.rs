@@ -428,3 +428,65 @@ fn retired_exp_subst_and_rational_sqrt_edge_cases_verify_via_real_order() {
         assert_real_order_case(src, expected, false);
     }
 }
+
+#[test]
+fn retired_log_rat_and_sum_cases_verify_via_real_order() {
+    let cases = [
+        ("{log({frac({x+1},{x-1})},{2})>1}", "(1, 3)"),
+        ("{log({x+1},{3})+log({x-1},{3})<=1}", "(1, 2]"),
+        (
+            "{frac({2},{log({x+1},{2})-log({3},{2})})>-2}",
+            "(-1, 1/2) ∪ (2, +inf)",
+        ),
+        (
+            "{frac({x-1},{log10({4*x+1})-log10({5})})>=0}",
+            "(-1/4, 1) ∪ (1, +inf)",
+        ),
+        (
+            "{frac({1},{log({x},{2})})<frac({1},{log({x-1},{2})})}",
+            "(2, +inf)",
+        ),
+        ("{(x-3)*log({x-1},{frac({1},{2})})>=0}", "[2, 3]"),
+        ("{log({root2({x+1})-1},{2})>=1}", "[8, +inf)"),
+        ("{log({abs({x-1})-2},{2})>=1}", "(-inf, -3] ∪ [5, +inf)"),
+        ("{root2({x-1})*(log({x},{2})-1)>=0}", "[1, 1] ∪ [2, +inf)"),
+    ];
+    for (src, expected) in cases {
+        assert_real_order_case(src, expected, false);
+    }
+    // Reviewer check: didactic chart, same-base rational log/ln, fractional level, and system.
+    for (src, expected) in [
+        (
+            "{frac({2},{log({x},{2})-1})>-2}",
+            Some("(0, 1) ∪ (2, +inf)"),
+        ),
+        (
+            "{log({frac({x+5},{x-1})},{2})>=log({x+1},{2})}",
+            Some("(1, 3]"),
+        ),
+        ("{ln({frac({x+5},{x-1})})>=ln({x+1})}", Some("(1, 3]")),
+        ("{log({frac({x+1},{x-1})},{2})>=frac({1},{2})}", None),
+        (
+            "{system({>=({frac({x-1},{log10({4*x+1})-log10({5})})},{0})},{<=({x},{3})})}",
+            Some("(-1/4, 1) ∪ (1, 3]"),
+        ),
+    ] {
+        let node = parse_protocol(src).unwrap_or_else(|e| panic!("parse {src}: {e:?}"));
+        let expr = to_expr(&node).unwrap_or_else(|e| panic!("convert {src}: {e:?}"));
+        let (sol, rep) = solve_with_report(&expr, &Opts::default())
+            .unwrap_or_else(|e| panic!("solve {src}: {e:?}"));
+        assert!(rep.passed(), "verify failed for {src}: {rep:?}");
+        assert_eq!(sol.confidence, Confidence::Proved, "{src}");
+        if let Some(exp) = expected {
+            let Answer::IntervalSet { intervals, .. } = &sol.answer else {
+                panic!("{src}: expected IntervalSet, got {:?}", sol.answer);
+            };
+            let got = intervals
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(" ∪ ");
+            assert_eq!(got, exp, "{src}");
+        }
+    }
+}
