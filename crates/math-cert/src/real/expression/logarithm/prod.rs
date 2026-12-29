@@ -20,6 +20,7 @@ pub(in crate::real::expression) fn copy_algebraic(x: &Value, m: &mut Meter<'_>) 
         Value::SameBase(sb) => Ok(Value::SameBase(Box::new(sb.duplicate(m)?))),
         Value::Radical(r) => Ok(Value::Radical(Box::new(r.duplicate(m)?))),
         Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
+        Value::SurdExp(s) => Ok(Value::SurdExp(Box::new(s.duplicate(m)?))),
         Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
         _ => Err(CertError::UnsupportedOperator),
     }

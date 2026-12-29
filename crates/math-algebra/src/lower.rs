@@ -18,6 +18,7 @@ use power::Form;
 enum Item {
     Log(Box<logarithm::Log>),
     Exp(Box<exp::Exp>),
+    SurdExp(Box<exp::SurdExp>),
     VarExp(Box<exp::VarExp>),
     Factored(Box<exp::Factored>),
     TransRad(Box<trans_rad::TransRad>),
@@ -73,6 +74,9 @@ impl Cover {
         if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
             return self.log_order(a, d, b);
         }
+        if matches!(a, Item::SurdExp(_)) || matches!(d, Item::SurdExp(_)) {
+            return exp::SurdExp::compare(self, a, d, b);
+        }
         if matches!(a, Item::Exp(_)) || matches!(d, Item::Exp(_)) {
             return exp::Exp::compare(self, a, d, b);
         }
@@ -114,7 +118,10 @@ impl Cover {
         if let Some(out) = trans_rad::try_power(self, a, exponent, b)? {
             return Ok(out);
         }
-        if matches!(a, Item::Exp(_) | Item::VarExp(_) | Item::Factored(_)) {
+        if matches!(
+            a,
+            Item::Exp(_) | Item::SurdExp(_) | Item::VarExp(_) | Item::Factored(_)
+        ) {
             return exp::Exp::from_power(self, a, exponent, b);
         }
         if let Ok(f) = exponent.plain()
@@ -131,6 +138,7 @@ impl Cover {
             Item::SameBase(x) => Item::SameBase(Box::new(x.duplicate(b)?)),
             Item::Quadratic(x) => Item::Quadratic(Box::new(x.duplicate(b)?)),
             Item::Exp(x) => Item::Exp(Box::new(x.duplicate(b)?)),
+            Item::SurdExp(x) => Item::SurdExp(Box::new(x.duplicate(b)?)),
             Item::VarExp(x) => Item::VarExp(Box::new(x.duplicate(b)?)),
             Item::Factored(x) => Item::Factored(Box::new(x.duplicate(b)?)),
             Item::TransRad(x) => Item::TransRad(Box::new(x.duplicate(b)?)),
@@ -140,11 +148,12 @@ impl Cover {
         };
         for operand in operands {
             match operand {
-                Item::Log(l) => l.domain_cuts(self, b)?,
-                Item::Exp(e) => e.domain_cuts(self, b)?,
-                Item::VarExp(v) => v.domain_cuts(self, b)?,
-                Item::Factored(f) => f.domain_cuts(self, b)?,
-                Item::TransRad(tr) => tr.domain_cuts(self, b)?,
+                Item::Log(_)
+                | Item::Exp(_)
+                | Item::SurdExp(_)
+                | Item::VarExp(_)
+                | Item::Factored(_)
+                | Item::TransRad(_) => exp::alg::domain_trans(self, operand, b)?,
                 Item::SameBase(sb) => {
                     sb.domain_cuts(self, b)?;
                     self.needs_sign_domain = true;
@@ -212,7 +221,12 @@ impl Cover {
         if let Some(out) = trans_rad::try_call(self, name, args, b)? {
             return Ok(Some(out));
         }
-        let is_exp = |x: &Item| matches!(x, Item::Exp(_) | Item::VarExp(_) | Item::Factored(_));
+        let is_exp = |x: &Item| {
+            matches!(
+                x,
+                Item::Exp(_) | Item::SurdExp(_) | Item::VarExp(_) | Item::Factored(_)
+            )
+        };
         let out = match (name, args) {
             (op::LN, [x]) => self.logarithm(x, None, b)?,
             (op::LOG, [base, x]) => self.logarithm(x, Some(base), b)?,
@@ -226,43 +240,22 @@ impl Cover {
             {
                 self.log_binary(name, a, d, b)?
             }
-            (op::NEG, [Item::Log(l)]) => Item::Log(Box::new(l.duplicate(b)?.negate(b)?)),
-            (op::NEG, [a @ Item::VarExp(_)]) => {
-                Item::Factored(Box::new(exp::Factored::from_item(a, b)?.negate()))
-            }
-            (op::IN, [Item::Log(l), Item::Reals]) => {
-                l.domain_cuts(self, b)?;
-                Item::Predicate
-            }
-            (op::IN, [Item::VarExp(v), Item::Reals]) => {
-                v.domain_cuts(self, b)?;
-                Item::Predicate
+            (op::ADD | op::SUB | op::MUL | op::DIV, [a, d])
+                if matches!(a, Item::SurdExp(_)) || matches!(d, Item::SurdExp(_)) =>
+            {
+                exp::SurdExp::combine(self, name, a, d, b)?
             }
             (op::ADD | op::SUB | op::MUL | op::DIV, [a, d]) if is_exp(a) || is_exp(d) => {
                 exp::Exp::combine(self, name, a, d, b)?
             }
-            (op::NEG, [Item::Exp(e)]) => Item::Exp(Box::new(e.duplicate(b)?.negate(b)?)),
-            (op::NEG, [Item::Factored(f)]) => Item::Factored(Box::new(f.duplicate(b)?.negate())),
+            (op::NEG, [x]) if matches!(x, Item::Log(_)) || is_exp(x) => exp::alg::neg_trans(x, b)?,
             (op::SQRT, [x]) if is_exp(x) => {
                 let half = Item::Value(Form::PLAIN, Fraction::constant(Q::ratio(1, 2)?));
                 exp::Exp::from_power(self, x, &half, b)?
             }
-            (op::ROOT, [n, x]) if is_exp(x) => {
-                let Some(k) = n.plain()?.as_scalar(b)?.and_then(|q| q.integer()) else {
-                    return Err(Error::Unsupported("root degree must be positive integer"));
-                };
-                if k <= 0 {
-                    return Err(Error::Unsupported("root degree must be positive integer"));
-                }
-                let frac = Item::Value(Form::PLAIN, Fraction::constant(Q::ratio(1, k)?));
-                exp::Exp::from_power(self, x, &frac, b)?
-            }
-            (op::IN, [Item::Exp(e), Item::Reals]) => {
-                e.domain_cuts(self, b)?;
-                Item::Predicate
-            }
-            (op::IN, [Item::Factored(f), Item::Reals]) => {
-                f.domain_cuts(self, b)?;
+            (op::ROOT, [n, x]) if is_exp(x) => exp::alg::root_exp(self, n, x, b)?,
+            (op::IN, [x, Item::Reals]) if matches!(x, Item::Log(_)) || is_exp(x) => {
+                exp::alg::domain_trans(self, x, b)?;
                 Item::Predicate
             }
             _ => return Ok(None),
@@ -458,6 +451,7 @@ fn finish(
             Item::SameBase(sb) => sb.cuts(&mut set, b)?,
             Item::Quadratic(x) => x.cuts(&mut set, b)?,
             Item::Exp(e) => e.cuts(&mut set, b)?,
+            Item::SurdExp(s) => s.cuts(&mut set, b)?,
             Item::VarExp(v) => v.domain_cuts(&mut set, b)?,
             Item::Factored(f) => f.cuts(&mut set, b)?,
             Item::TransRad(tr) => tr.cuts(&mut set, b)?,

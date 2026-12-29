@@ -129,7 +129,7 @@ fn power_domains_do_not_cross_the_rational_calculus_boundary() -> Result<()> {
         r"\sqrt[0]{x}=0",
         r"\sqrt[-3]{x}=1",
         r"\sqrt[x]{3}=1",
-        "x^x=1",
+        "x^{x^x}=2",
     ] {
         assert!(s.solve(input, &mut s.budget()).is_err(), "{input}");
     }

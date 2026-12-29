@@ -18,6 +18,7 @@ pub(in crate::lower) fn nest_depth(item: &Item) -> u8 {
     match item {
         Item::Value(_, _) | Item::SameBase(_) | Item::Quadratic(_) => 0,
         Item::Exp(e) => 1 + nest_depth(&e.scale_exp).max(nest_depth(&e.ratio_exp)),
+        Item::SurdExp(s) => 1 + nest_depth(&s.exp),
         Item::Log(l) => match l.as_ref() {
             Log::Rat(r) => {
                 let base_d = match &r.base {
@@ -36,7 +37,7 @@ pub(in crate::lower) fn nest_depth(item: &Item) -> u8 {
 
 pub(in crate::lower) fn is_exp_operand(item: &Item) -> bool {
     is_algebraic(item)
-        || (matches!(item, Item::Exp(_))
+        || (matches!(item, Item::Exp(_) | Item::SurdExp(_))
             || matches!(item, Item::Log(l) if matches!(l.as_ref(), Log::Rat(_))))
             && nest_depth(item) < MAX_NEST_DEPTH
 }
@@ -51,6 +52,7 @@ pub(in crate::lower) fn copy_alg(item: &Item, b: &mut Budget) -> Result<Item> {
         Item::SameBase(x) => Ok(Item::SameBase(Box::new(x.duplicate(b)?))),
         Item::Quadratic(x) => Ok(Item::Quadratic(Box::new(x.duplicate(b)?))),
         Item::Exp(e) => Ok(Item::Exp(Box::new(e.duplicate(b)?))),
+        Item::SurdExp(s) => Ok(Item::SurdExp(Box::new(s.duplicate(b)?))),
         Item::Log(l) => Ok(Item::Log(Box::new(l.duplicate(b)?))),
         _ => Err(Error::Unsupported("expected an algebraic operand")),
     }
@@ -112,6 +114,7 @@ pub(in crate::lower) fn alg_domain_cuts(
             q.cuts(cover, b)
         }
         Item::Exp(e) => e.domain_cuts(cover, b),
+        Item::SurdExp(s) => s.domain_cuts(cover, b),
         Item::Log(l) => l.domain_cuts(cover, b),
         _ => Err(Error::Unsupported("expected an algebraic operand")),
     }
@@ -126,6 +129,9 @@ pub(in crate::lower) fn alg_binary(
 ) -> Result<Item> {
     if matches!(a, Item::Log(_)) || matches!(d, Item::Log(_)) {
         return cover.log_binary(name, a, d, b);
+    }
+    if matches!(a, Item::SurdExp(_)) || matches!(d, Item::SurdExp(_)) {
+        return super::SurdExp::combine(cover, name, a, d, b);
     }
     if matches!(a, Item::Exp(_)) || matches!(d, Item::Exp(_)) {
         return super::Exp::combine(cover, name, a, d, b);
@@ -352,6 +358,14 @@ pub(in crate::lower) fn alg_constant_value(item: &Item, b: &mut Budget) -> Resul
     {
         return Ok(Some(e.num.coefficient(0).div(&e.den.coefficient(0), b)?));
     }
+    if let Item::SurdExp(s) = item
+        && !s.invalid
+        && s.num.is_constant()
+        && s.den.is_constant()
+        && !s.den.is_zero()
+    {
+        return Ok(Some(s.num.coefficient(0).div(&s.den.coefficient(0), b)?));
+    }
     if let Item::Log(l) = item
         && let Log::Rat(r) = l.as_ref()
         && !r.invalid
@@ -366,4 +380,49 @@ pub(in crate::lower) fn alg_constant_value(item: &Item, b: &mut Budget) -> Resul
 
 pub(super) fn poly_is_const_zero_item(item: &Item, b: &mut Budget) -> Result<bool> {
     Ok(alg_constant_value(item, b)?.is_some_and(|c| c.is_zero()))
+}
+
+pub(in crate::lower) fn neg_trans(x: &Item, b: &mut Budget) -> Result<Item> {
+    Ok(match x {
+        Item::Log(l) => Item::Log(Box::new(l.duplicate(b)?.negate(b)?)),
+        Item::Exp(e) => Item::Exp(Box::new(e.duplicate(b)?.negate(b)?)),
+        Item::SurdExp(s) => Item::SurdExp(Box::new(s.duplicate(b)?.negate(b)?)),
+        Item::VarExp(_) => Item::Factored(Box::new(super::Factored::from_item(x, b)?.negate())),
+        Item::Factored(f) => Item::Factored(Box::new(f.duplicate(b)?.negate())),
+        _ => return Err(Error::Invariant("neg_trans")),
+    })
+}
+
+pub(in crate::lower) fn root_exp(
+    cover: &mut Cover,
+    n: &Item,
+    x: &Item,
+    b: &mut Budget,
+) -> Result<Item> {
+    let Some(k) = n
+        .plain()?
+        .as_scalar(b)?
+        .and_then(|q| q.integer())
+        .filter(|k| *k > 0)
+    else {
+        return Err(Error::Unsupported("root degree must be positive integer"));
+    };
+    super::Exp::from_power(
+        cover,
+        x,
+        &Item::Value(Form::PLAIN, Fraction::constant(Q::ratio(1, k)?)),
+        b,
+    )
+}
+
+pub(in crate::lower) fn domain_trans(cover: &mut Cover, x: &Item, b: &mut Budget) -> Result<()> {
+    match x {
+        Item::Log(l) => l.domain_cuts(cover, b),
+        Item::Exp(e) => e.domain_cuts(cover, b),
+        Item::SurdExp(s) => s.domain_cuts(cover, b),
+        Item::VarExp(v) => v.domain_cuts(cover, b),
+        Item::Factored(f) => f.domain_cuts(cover, b),
+        Item::TransRad(tr) => tr.domain_cuts(cover, b),
+        _ => Err(Error::Invariant("domain_trans")),
+    }
 }

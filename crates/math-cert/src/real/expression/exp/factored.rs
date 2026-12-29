@@ -18,6 +18,7 @@ fn copy_factor(v: &Value, m: &mut Meter<'_>) -> Result<Value> {
     match v {
         _ if is_algebraic(v) => copy_alg(v, m),
         Value::Exp(e) => Ok(Value::Exp(Box::new(e.duplicate(m)?))),
+        Value::SurdExp(s) => Ok(Value::SurdExp(Box::new(s.duplicate(m)?))),
         Value::VarExp(v) => Ok(Value::VarExp(Box::new(v.duplicate(m)?))),
         Value::Log(l) => Ok(Value::Log(Box::new(l.duplicate(m)?))),
         Value::TransRad(tr) => Ok(Value::TransRad(Box::new(tr.duplicate(m)?))),

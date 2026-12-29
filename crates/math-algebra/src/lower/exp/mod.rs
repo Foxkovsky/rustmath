@@ -9,6 +9,9 @@ mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
 pub(super) mod poly;
+pub(super) mod surd;
+mod surd_base;
+mod surd_extract;
 pub(super) mod varexp;
 
 use alg::{
@@ -20,6 +23,7 @@ use poly::{
     MAX_ALIGN_SCALE, exact_log_int, factor_exp_poly, gcd_compress, poly_bits_ok, primitive_base,
     push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots, unit_monomial,
 };
+pub(super) use surd::SurdExp;
 pub(super) use varexp::VarExp;
 
 #[derive(Debug)]
@@ -79,6 +83,9 @@ impl Exp {
         if let Item::Exp(e) = base {
             return Ok(Item::Exp(Box::new(e.power_item(cover, exponent, b)?)));
         }
+        if let Item::SurdExp(s) = base {
+            return Ok(Item::SurdExp(Box::new(s.power_item(cover, exponent, b)?)));
+        }
         if let Item::VarExp(ve) = base {
             return ve.power_item(cover, exponent, b);
         }
@@ -97,6 +104,9 @@ impl Exp {
             ));
         }
         let Some(q) = strict_const(base, b)? else {
+            if let Some(v) = SurdExp::try_from_power(cover, base, exponent, b)? {
+                return Ok(v);
+            }
             return VarExp::from_power(cover, base, exponent, b);
         };
         Self::from_const_base(cover, &q, exponent, b)

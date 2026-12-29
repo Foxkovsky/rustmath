@@ -9,6 +9,10 @@ mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
 pub(super) mod poly;
+pub(super) mod surd;
+mod surd_base;
+mod surd_eval;
+mod surd_extract;
 pub(super) mod varexp;
 
 use crate::poly_q;
@@ -21,6 +25,7 @@ use poly::{
     MAX_ALIGN_SCALE, eval_exp_poly, exact_log_int, gcd_compress, monic, poly_bits_ok,
     primitive_base, push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots,
 };
+pub(in crate::real) use surd::SurdExp;
 pub(in crate::real) use varexp::VarExp;
 
 type DenSigns = (Vec<bool>, Option<Vec<Option<i8>>>);
@@ -98,6 +103,9 @@ impl Exp {
         if let Value::Exp(e) = base {
             return Ok(Value::Exp(Box::new(e.power_value(exponent, line, m)?)));
         }
+        if let Value::SurdExp(s) = base {
+            return Ok(Value::SurdExp(Box::new(s.power_value(exponent, line, m)?)));
+        }
         if let Value::VarExp(ve) = base {
             return ve.power_value(exponent, line, m);
         }
@@ -117,6 +125,9 @@ impl Exp {
             return Err(CertError::UnsupportedOperator);
         }
         let Some(q) = strict_const(base, m)? else {
+            if let Some(v) = SurdExp::try_from_power(base, exponent, line, m)? {
+                return Ok(v);
+            }
             return VarExp::from_power(base, exponent, line, m);
         };
         Self::from_const_base(&q, exponent, line, m)

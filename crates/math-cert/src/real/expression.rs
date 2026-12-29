@@ -101,6 +101,7 @@ pub(super) enum Value {
     SameBase(Box<same_base::SameBase>),
     Radical(Box<radical::Radical>),
     Exp(Box<exp::Exp>),
+    SurdExp(Box<exp::SurdExp>),
     VarExp(Box<exp::VarExp>),
     Factored(Box<exp::Factored>),
     TransRad(Box<trans_rad::TransRad>),
@@ -154,6 +155,7 @@ pub(super) fn mask_from_dependency(
     match dependency {
         Value::SameBase(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::Exp(x) => intersect(valid, x.defined_mask(line, m)?),
+        Value::SurdExp(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::VarExp(x) => intersect(valid, x.defined_mask(m)?),
         Value::Factored(x) => intersect(valid, x.defined_mask(line, m)?),
         Value::TransRad(x) => intersect(valid, x.defined_mask(m)?),
@@ -178,6 +180,67 @@ pub(super) fn mask_from_dependency(
     Ok(())
 }
 
+fn apply_valid_mask(dst: &mut [bool], valid: &[bool]) {
+    dst.iter_mut().zip(valid).for_each(|(v, &ok)| *v &= ok);
+}
+
+fn mask_value(value: &Value, valid: &[bool], m: &mut Meter<'_>) -> Result<Value> {
+    Ok(match value {
+        Value::SameBase(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_valid_mask(&mut out.valid, valid);
+            Value::SameBase(Box::new(out))
+        }
+        Value::Exp(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_valid_mask(&mut out.valid, valid);
+            Value::Exp(Box::new(out))
+        }
+        Value::SurdExp(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_valid_mask(&mut out.valid, valid);
+            Value::SurdExp(Box::new(out))
+        }
+        Value::VarExp(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_valid_mask(&mut out.valid, valid);
+            Value::VarExp(Box::new(out))
+        }
+        Value::Factored(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_valid_mask(&mut out.valid, valid);
+            Value::Factored(Box::new(out))
+        }
+        Value::TransRad(x) => {
+            let mut out = x.duplicate(m)?;
+            out.apply_mask(valid);
+            Value::TransRad(Box::new(out))
+        }
+        Value::Log(x) => {
+            let mut out = x.duplicate(m)?;
+            out.apply_mask(valid, m)?;
+            Value::Log(Box::new(out))
+        }
+        Value::Radical(x) => {
+            let mut out = x.duplicate(m)?;
+            out.mask_all(valid);
+            Value::Radical(Box::new(out))
+        }
+        Value::Scalar(x) => {
+            let mut out = x.duplicate(m)?;
+            apply_valid_mask(&mut out.valid, valid);
+            Value::Scalar(out)
+        }
+        Value::Predicate(test) => Value::Predicate(
+            test.iter()
+                .zip(valid)
+                .map(|(v, &ok)| if ok { *v } else { Undefined })
+                .collect(),
+        ),
+        _ => return Err(CertError::UnsupportedOperator),
+    })
+}
+
 fn require(
     value: &Value,
     operands: &[&Value],
@@ -190,58 +253,7 @@ fn require(
         m.pay(line.len(), 0)?;
         mask_from_dependency(dependency, &mut valid, line, m)?;
     }
-    let apply_mask = |dst: &mut [bool]| {
-        dst.iter_mut().zip(&valid).for_each(|(v, &ok)| *v &= ok);
-    };
-    Ok(match value {
-        Value::SameBase(x) => {
-            let mut out = x.duplicate(m)?;
-            apply_mask(&mut out.valid);
-            Value::SameBase(Box::new(out))
-        }
-        Value::Exp(x) => {
-            let mut out = x.duplicate(m)?;
-            apply_mask(&mut out.valid);
-            Value::Exp(Box::new(out))
-        }
-        Value::VarExp(x) => {
-            let mut out = x.duplicate(m)?;
-            apply_mask(&mut out.valid);
-            Value::VarExp(Box::new(out))
-        }
-        Value::Factored(x) => {
-            let mut out = x.duplicate(m)?;
-            apply_mask(&mut out.valid);
-            Value::Factored(Box::new(out))
-        }
-        Value::TransRad(x) => {
-            let mut out = x.duplicate(m)?;
-            out.apply_mask(&valid);
-            Value::TransRad(Box::new(out))
-        }
-        Value::Log(x) => {
-            let mut out = x.duplicate(m)?;
-            out.apply_mask(&valid, m)?;
-            Value::Log(Box::new(out))
-        }
-        Value::Radical(x) => {
-            let mut out = x.duplicate(m)?;
-            out.mask_all(&valid);
-            Value::Radical(Box::new(out))
-        }
-        Value::Scalar(x) => {
-            let mut out = x.duplicate(m)?;
-            apply_mask(&mut out.valid);
-            Value::Scalar(out)
-        }
-        Value::Predicate(test) => Value::Predicate(
-            test.iter()
-                .zip(valid)
-                .map(|(value, ok)| if ok { *value } else { Undefined })
-                .collect(),
-        ),
-        _ => return Err(CertError::UnsupportedOperator),
-    })
+    mask_value(value, &valid, m)
 }
 
 fn element_reals(value: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
@@ -250,6 +262,7 @@ fn element_reals(value: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Res
         Value::Log(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::SameBase(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::Exp(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
+        Value::SurdExp(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::VarExp(x) => x.defined_mask(m)?.into_iter().map(to_state).collect(),
         Value::Factored(x) => x.defined_mask(line, m)?.into_iter().map(to_state).collect(),
         Value::TransRad(x) => x.defined_mask(m)?.into_iter().map(to_state).collect(),
@@ -382,6 +395,7 @@ pub(super) fn node(
             Value::Radical(_)
                 | Value::SameBase(_)
                 | Value::Exp(_)
+                | Value::SurdExp(_)
                 | Value::VarExp(_)
                 | Value::Factored(_)
                 | Value::TransRad(_)
@@ -413,6 +427,7 @@ impl Value {
             Value::Scalar(s) => s.signs(line, m),
             Value::SameBase(x) => x.signs(line, m),
             Value::Exp(x) => x.signs(line, m),
+            Value::SurdExp(x) => x.signs(line, m),
             Value::VarExp(x) => x.signs(m),
             Value::Factored(x) => x.signs(line, m),
             Value::TransRad(x) => x.signs(line, m),
@@ -444,6 +459,9 @@ impl Value {
         }
         if matches!(self, Value::Log(_)) || matches!(r, Value::Log(_)) {
             return logarithm::Log::compare(self, r, line, m);
+        }
+        if matches!(self, Value::SurdExp(_)) || matches!(r, Value::SurdExp(_)) {
+            return exp::SurdExp::compare_values(self, r, line, m);
         }
         if matches!(self, Value::Exp(_)) || matches!(r, Value::Exp(_)) {
             return exp::Exp::compare_values(self, r, line, m);

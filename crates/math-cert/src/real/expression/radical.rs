@@ -5,9 +5,9 @@ use super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::real) struct Radical {
-    levels: Vec<Level>,
-    p: Element,
-    q: Element,
+    pub(super) levels: Vec<Level>,
+    pub(super) p: Element,
+    pub(super) q: Element,
     // Sign of the denominator, or zero when any source operand is undefined.
     pub(super) scale: Vec<i8>,
 }

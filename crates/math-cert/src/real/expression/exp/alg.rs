@@ -17,6 +17,7 @@ pub(in crate::real::expression) fn nest_depth(v: &Value) -> u8 {
     match v {
         Value::Scalar(_) | Value::SameBase(_) | Value::Radical(_) => 0,
         Value::Exp(e) => 1 + nest_depth(&e.scale_exp).max(nest_depth(&e.ratio_exp)),
+        Value::SurdExp(s) => 1 + nest_depth(&s.exp),
         Value::Log(l) => match l.as_ref() {
             Log::Rat(r) => {
                 let base_d = match &r.base {
@@ -35,7 +36,7 @@ pub(in crate::real::expression) fn nest_depth(v: &Value) -> u8 {
 
 pub(in crate::real::expression) fn is_exp_operand(v: &Value) -> bool {
     is_algebraic(v)
-        || (matches!(v, Value::Exp(_))
+        || (matches!(v, Value::Exp(_) | Value::SurdExp(_))
             || matches!(v, Value::Log(l) if matches!(l.as_ref(), Log::Rat(_))))
             && nest_depth(v) < MAX_NEST_DEPTH
 }
@@ -68,6 +69,7 @@ pub(in crate::real::expression) fn alg_defined_mask(
         Value::SameBase(sb) => sb.defined_mask(line, m),
         Value::Radical(r) => Ok(r.scale.iter().map(|&s| s != 0).collect()),
         Value::Exp(e) => e.defined_mask(line, m),
+        Value::SurdExp(s) => s.defined_mask(line, m),
         Value::Log(l) => l.defined_mask(line, m),
         _ => Err(CertError::UnsupportedOperator),
     }
@@ -343,6 +345,10 @@ pub(in crate::real::expression) fn alg_constant_value(
             let num = e.num.first().cloned().unwrap_or_else(Q::zero);
             Ok(Some(num.checked_div(&e.den[0], m.bits())?))
         }
+        Value::SurdExp(s) if s.num.len() <= 1 && s.den.len() == 1 && !s.den[0].is_zero() => {
+            let num = s.num.first().cloned().unwrap_or_else(Q::zero);
+            Ok(Some(num.checked_div(&s.den[0], m.bits())?))
+        }
         Value::Log(l) => match l.as_ref() {
             Log::Rat(r) if r.num.len() <= 1 && r.den.len() == 1 && !r.den[0].is_zero() => {
                 let num = r.num.first().cloned().unwrap_or_else(Q::zero);
@@ -393,6 +399,7 @@ pub(in crate::real::expression) fn value_defined(
 ) -> Result<Vec<bool>> {
     match v {
         Value::Exp(e) => e.defined_mask(line, m),
+        Value::SurdExp(s) => s.defined_mask(line, m),
         Value::VarExp(v) => v.defined_mask(m),
         Value::Factored(f) => f.defined_mask(line, m),
         Value::TransRad(tr) => tr.defined_mask(m),
@@ -411,9 +418,15 @@ pub(in crate::real::expression) fn try_arithmetic(
     if let Some(out) = super::super::trans_rad::try_arithmetic(op, args, line, m)? {
         return Ok(Some(out));
     }
-    let is_exp = |v: &Value| matches!(v, Value::Exp(_) | Value::VarExp(_) | Value::Factored(_));
+    let is_exp = |v: &Value| {
+        matches!(
+            v,
+            Value::Exp(_) | Value::SurdExp(_) | Value::VarExp(_) | Value::Factored(_)
+        )
+    };
     let out = match (op, args) {
         (Op::Negate, [Value::Exp(x)]) => Value::Exp(Box::new(x.duplicate(m)?.negate())),
+        (Op::Negate, [Value::SurdExp(x)]) => Value::SurdExp(Box::new(x.duplicate(m)?.negate())),
         (Op::Negate, [x @ Value::VarExp(_)]) => {
             Value::Factored(Box::new(super::Factored::from_value(x, line, m)?.negate()))
         }
@@ -432,22 +445,7 @@ pub(in crate::real::expression) fn try_arithmetic(
             let frac = const_alg(Q::from_pair(1, p, m.bits())?, line);
             super::Exp::from_power(x, &frac, line, m)?
         }
-        (Op::Power, [Value::Log(l), n]) => {
-            let (c, n_mask) =
-                plain_const_with_mask(n, line, m)?.ok_or(CertError::UnsupportedOperator)?;
-            let (p, q) = c.exponent()?;
-            if q == 1 {
-                let mut out = l.int_power(p, m)?;
-                out.apply_mask(&n_mask, m)?;
-                Value::Log(Box::new(out))
-            } else if let Log::Rat(lr) = l.as_ref() {
-                let mut out = super::super::trans_rad::TransRad::from_log_power(lr, p, q, line, m)?;
-                out.apply_mask(&n_mask);
-                Value::TransRad(Box::new(out))
-            } else {
-                return Err(CertError::UnsupportedOperator);
-            }
-        }
+        (Op::Power, [Value::Log(l), n]) => log_power(l, n, line, m)?,
         (Op::Power, [x, n]) if is_exp(x) || strict_const(n, m)?.is_none() => {
             super::Exp::from_power(x, n, line, m)?
         }
@@ -456,10 +454,31 @@ pub(in crate::real::expression) fn try_arithmetic(
         {
             super::VarExp::combine(op, x, y, line, m)?
         }
+        (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y])
+            if matches!(x, Value::SurdExp(_)) || matches!(y, Value::SurdExp(_)) =>
+        {
+            super::SurdExp::combine(op, x, y, line, m)?
+        }
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y]) if is_exp(x) || is_exp(y) => {
             super::Exp::combine(op, x, y, line, m)?
         }
         _ => return Ok(None),
     };
     Ok(Some(out))
+}
+
+fn log_power(l: &Log, n: &Value, line: &dyn SignDomain, m: &mut Meter<'_>) -> Result<Value> {
+    let (c, n_mask) = plain_const_with_mask(n, line, m)?.ok_or(CertError::UnsupportedOperator)?;
+    let (p, q) = c.exponent()?;
+    if q == 1 {
+        let mut out = l.int_power(p, m)?;
+        out.apply_mask(&n_mask, m)?;
+        return Ok(Value::Log(Box::new(out)));
+    }
+    if let Log::Rat(lr) = l {
+        let mut out = super::super::trans_rad::TransRad::from_log_power(lr, p, q, line, m)?;
+        out.apply_mask(&n_mask);
+        return Ok(Value::TransRad(Box::new(out)));
+    }
+    Err(CertError::UnsupportedOperator)
 }

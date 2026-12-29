@@ -13,9 +13,9 @@ pub(super) enum BranchOut {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::real::expression) struct Branch {
-    pub(super) num: P,
-    pub(super) den: P,
-    pub(super) guards: Vec<P>,
+    pub(in crate::real::expression) num: P,
+    pub(in crate::real::expression) den: P,
+    pub(in crate::real::expression) guards: Vec<P>,
 }
 
 impl Branch {

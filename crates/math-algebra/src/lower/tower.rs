@@ -12,7 +12,7 @@ const HEIGHT: usize = 6;
 const DEPTH: Error = Error::Unsupported("too many quadratic generators");
 
 #[derive(Default, Debug, PartialEq, Eq)]
-struct Sum(BTreeMap<u8, Poly>);
+pub(super) struct Sum(pub(super) BTreeMap<u8, Poly>);
 
 impl Sum {
     fn term(mask: u8, value: Poly, b: &mut Budget) -> Result<Self> {
@@ -154,16 +154,16 @@ impl Sum {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Generator {
-    square: Sum,
-    denominator: Sum,
+pub(super) struct Generator {
+    pub(super) square: Sum,
+    pub(super) denominator: Sum,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Quotient {
-    squares: Vec<Generator>,
-    num: Sum,
-    den: Sum,
+    pub(super) squares: Vec<Generator>,
+    pub(super) num: Sum,
+    pub(super) den: Sum,
 }
 
 impl Quotient {

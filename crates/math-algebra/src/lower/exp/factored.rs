@@ -21,6 +21,7 @@ fn copy_factor(item: &Item, b: &mut Budget) -> Result<Item> {
     match item {
         Item::Value(_, _) | Item::SameBase(_) | Item::Quadratic(_) => copy_alg(item, b),
         Item::Exp(e) => Ok(Item::Exp(Box::new(e.duplicate(b)?))),
+        Item::SurdExp(s) => Ok(Item::SurdExp(Box::new(s.duplicate(b)?))),
         Item::VarExp(v) => Ok(Item::VarExp(Box::new(v.duplicate(b)?))),
         Item::Log(l) => Ok(Item::Log(Box::new(l.duplicate(b)?))),
         Item::TransRad(tr) => Ok(Item::TransRad(Box::new(tr.duplicate(b)?))),
@@ -41,6 +42,7 @@ fn factor_domain_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<
         Item::SameBase(sb) => sb.domain_cuts(cover, b),
         Item::Quadratic(q) => q.cuts(cover, b),
         Item::Exp(e) => e.domain_cuts(cover, b),
+        Item::SurdExp(s) => s.domain_cuts(cover, b),
         Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Log(l) => l.domain_cuts(cover, b),
         Item::TransRad(tr) => tr.domain_cuts(cover, b),
@@ -57,6 +59,7 @@ fn factor_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<()> {
         Item::SameBase(sb) => sb.cuts(cover, b),
         Item::Quadratic(q) => q.cuts(cover, b),
         Item::Exp(e) => e.cuts(cover, b),
+        Item::SurdExp(s) => s.cuts(cover, b),
         Item::VarExp(v) => v.domain_cuts(cover, b),
         Item::Log(l) => l.cuts(cover, b),
         Item::TransRad(tr) => tr.cuts(cover, b),
