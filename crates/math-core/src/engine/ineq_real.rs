@@ -3,8 +3,8 @@
 use super::{alg_eq, ineq_roots::finish, kernels::KernelOutcome, radical_eq::expression_guards};
 use crate::ast::{
     Answer, BaseSet, Bound, Confidence, Constraint, CriticalPoint, Domain, DomainGuardItem, Expr,
-    FuncKind, Interval, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report, RuleId,
-    SignInterval, Solution, Step, StepDetail, SymbolId, Unsupported,
+    FuncKind, Interval, MathConst, MethodId, Obligation, Opts, RealOrderProof, RelOp, Report,
+    RuleId, SignInterval, Solution, Step, StepDetail, SymbolId, Unsupported,
     real_order::{rational, request, selected, sign},
 };
 use crate::canon::surd::QuadSurd;
@@ -145,6 +145,7 @@ fn constant_bases(expr: &Expr, guards: &mut Vec<Constraint>) {
     if let Expr::Func(FuncKind::Log, args) = expr
         && let [_, base] = args.as_slice()
         && base.free_symbols().is_empty()
+        && !matches!(base, Expr::Const(MathConst::E | MathConst::Pi))
         && QuadSurd::try_from_expr(base).ok().flatten().is_none()
     {
         guards.push(Constraint::positive(base.clone()));

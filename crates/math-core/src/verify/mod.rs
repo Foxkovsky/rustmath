@@ -177,7 +177,6 @@ mod poly_gcd_verify;
 mod poly_ops_verify;
 mod poly_sqrt_equiv;
 mod power_product;
-mod rad_eq_v43_verify;
 mod radical_empty;
 mod radical_imply;
 mod radical_imply_ext;

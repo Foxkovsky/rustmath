@@ -395,16 +395,10 @@ pub(crate) fn transcendental_solve(
     {
         return Ok(Some(out));
     }
-    if let Some(out) = super::ineq_trans_rat::log_sum_ineq(current, problem, var)? {
-        return Ok(Some(out));
-    }
     if let Some(out) = super::ineq_log_atom::solve_log_atom(current, problem, var)? {
         return Ok(Some(out));
     }
     if let Some(out) = super::ineq_outer_log::solve_outer_log(current, problem, var)? {
-        return Ok(Some(out));
-    }
-    if let Some(out) = super::ineq_surd_linear::solve_surd_ineq(current, problem, var)? {
         return Ok(Some(out));
     }
     if !log && let Some(out) = super::ineq_real::solve(current, problem, var)? {

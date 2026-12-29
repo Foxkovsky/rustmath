@@ -70,20 +70,28 @@ fn base_direction_and_argument_domains_constrain_each_comparison() {
     );
 }
 
+fn assert_direct(sol: &Solution) {
+    assert!(matches!(
+        &sol.steps.last().unwrap().obligation,
+        Obligation::RealOrder(cert) if matches!(cert.as_ref(), math_core::ast::RealOrderProof::Direct(_))
+    ));
+}
+
 #[test]
 fn the_lift_is_bound_to_the_argument_and_the_threshold() {
     use math_core::ast::RealOrderProof;
-    let direct = checked(
+    let iv_0_25 = [Interval::new(Bound::closed(Expr::int(0)), open(25)).unwrap()];
+    assert_direct(&checked(
         "{log({root2({x})+1},{2})<1+log({3},{2})}",
-        &[Interval::new(Bound::closed(Expr::int(0)), open(25)).unwrap()],
-    );
-    assert!(matches!(
-        &direct.steps.last().unwrap().obligation,
-        Obligation::RealOrder(cert) if matches!(cert.as_ref(), RealOrderProof::Direct(_))
+        &iv_0_25,
+    ));
+    assert_direct(&checked(
+        "{log({root2({x})+1},{root2({2})+root2({3})})<log({3},{root2({2})+root2({3})})+log({2},{root2({2})+root2({3})})}",
+        &iv_0_25,
     ));
     let original = checked(
-        "{log({root2({x})+1},{root2({2})+root2({3})})<log({3},{root2({2})+root2({3})})+log({2},{root2({2})+root2({3})})}",
-        &[Interval::new(Bound::closed(Expr::int(0)), open(25)).unwrap()],
+        "{log({root2({x})+1},{π})<log({3},{π})+log({2},{π})}",
+        &iv_0_25,
     );
     let mut direct_lin = checked(
         "{log({2*x^2-x},{3})-1<=log({6*x-3},{3})-log({x},{3})^2}",
@@ -98,12 +106,8 @@ fn the_lift_is_bound_to_the_argument_and_the_threshold() {
         panic!()
     };
     assert!(matches!(cert.as_ref(), RealOrderProof::LogLevel(_)));
-    let last_lin = direct_lin.steps.last_mut().unwrap();
-    assert!(matches!(
-        &last_lin.obligation,
-        Obligation::RealOrder(cert) if matches!(cert.as_ref(), RealOrderProof::Direct(_))
-    ));
-    last_lin.obligation = step.obligation.clone();
+    assert_direct(&direct_lin);
+    direct_lin.steps.last_mut().unwrap().obligation = step.obligation.clone();
     assert!(!verify(&direct_lin).passed());
 
     let last = lifted.steps.last_mut().unwrap();
@@ -118,12 +122,8 @@ fn the_lift_is_bound_to_the_argument_and_the_threshold() {
         "{root2({1-log({x+2},{2})})<1+log({x+2},{2})}",
         &[Interval::new(open(-1), Bound::closed(Expr::int(0))).unwrap()],
     );
-    let last_rad = direct_rad.steps.last_mut().unwrap();
-    assert!(matches!(
-        &last_rad.obligation,
-        Obligation::RealOrder(cert) if matches!(cert.as_ref(), RealOrderProof::Direct(_))
-    ));
-    last_rad.obligation = step.obligation.clone();
+    assert_direct(&direct_rad);
+    direct_rad.steps.last_mut().unwrap().obligation = step.obligation.clone();
     assert!(!verify(&direct_rad).passed());
 }
 

@@ -32,7 +32,6 @@ pub(super) fn check_no_solution(
     }
     if verify::sos_quad_eq_verify::check(ctx, step)
         || verify::alg_eq_v43_verify::check(ctx, step)
-        || verify::rad_eq_v43_verify::check(ctx, step)
         || verify::exp_eq_v43_verify::check(ctx, step)
         || verify::trig_v43_dispatch::check_no_solution(ctx, step)
     {
