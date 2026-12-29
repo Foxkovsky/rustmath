@@ -3,10 +3,57 @@ use rustmath::{Query, Session};
 use serde_json::{Value, json};
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
+fn replay_cases(cases: &[(&str, &str, &str)]) -> Result {
+    let s = Session::default();
+    for &(input, domain, answer) in cases {
+        let b = &mut s.budget();
+        let c = s
+            .solve(input, b)
+            .inspect_err(|e| eprintln!("{input}: {e}"))?;
+        assert_eq!(c.conclusion().domain, domain, "{input}");
+        assert_eq!(c.conclusion().solutions.as_deref(), Some(answer), "{input}");
+        assert_eq!(
+            s.verify_certificate(Query::solve(&c.statement().left), &c.export(b)?, b)?,
+            c
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn proportional_radicals_allow_shifts_holes_and_singletons() -> Result {
+    replay_cases(&[
+        (
+            r"\frac{3^{\sqrt{-12x}}+3}{4}=3^{\sqrt{-3x}}",
+            r"(-\infty,0]",
+            r"\{-\frac{1}{3},0\}",
+        ),
+        (
+            r"4\cdot3^{\sqrt{x+2}}=3^{\sqrt{4x+8}}+3",
+            r"[-2,\infty)",
+            r"\{-2,-1\}",
+        ),
+        (
+            r"3^{\sqrt{4x}+1}+9=12\cdot3^{\sqrt{x}}",
+            r"[0,\infty)",
+            r"\{0,1\}",
+        ),
+        (
+            r"3^{\frac{(x-1)\sqrt{4x}}{x-1}}+3=4\cdot3^{\sqrt{x}}",
+            r"[0,1) \cup (1,\infty)",
+            r"\{0\}",
+        ),
+        (
+            r"3^{\sqrt{-4x^2}}+3=4\cdot3^{\sqrt{-x^2}}",
+            r"\{0\}",
+            r"\{0\}",
+        ),
+    ])
+}
+
 #[test]
 fn proportional_exponents_can_vanish_and_have_poles() -> Result {
-    let s = Session::default();
-    for (input, domain, answer) in [
+    replay_cases(&[
         (r"16^{\sqrt{x}}=3^{\sqrt{x}}", r"[0,\infty)", r"\{0\}"),
         (
             r"\frac{2^{4\sqrt{x}}}{3^{5\sqrt{x}}}=\frac{16}{243}",
@@ -35,19 +82,7 @@ fn proportional_exponents_can_vanish_and_have_poles() -> Result {
             r"(0,\infty)",
             r"(0,\infty)",
         ),
-    ] {
-        let b = &mut s.budget();
-        let c = s
-            .solve(input, b)
-            .inspect_err(|e| eprintln!("{input}: {e}"))?;
-        assert_eq!(c.conclusion().domain, domain, "{input}");
-        assert_eq!(c.conclusion().solutions.as_deref(), Some(answer), "{input}");
-        assert_eq!(
-            s.verify_certificate(Query::solve(&c.statement().left), &c.export(b)?, b)?,
-            c
-        );
-    }
-    Ok(())
+    ])
 }
 
 #[test]
@@ -128,6 +163,32 @@ fn ordered_sum_requires_its_sign_boundary_and_cannot_relabel_a_cell() -> Result 
             s.verify_certificate(
                 Query::solve(&c.statement().left),
                 &bad.to_string(),
+                &mut s.budget()
+            )
+            .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn proportional_radicals_must_agree_on_open_cells_too() -> Result {
+    let s = Session::default();
+    let b = &mut s.budget();
+    let c = s.solve(r"2^{\sqrt{12x}}=3^{\sqrt{3x}}", b)?;
+    assert_eq!(c.conclusion().solutions.as_deref(), Some(r"\{0\}"));
+    let mut wire: Value = serde_json::from_str(&c.export(b)?)?;
+    assert!(
+        wire["witness"]["scales"]
+            .as_array()
+            .is_some_and(|s| !s.is_empty())
+    );
+    for scales in [json!([]), json!(["-2", "-1/2"]), json!(["1/3", "3"])] {
+        wire["witness"]["scales"] = scales;
+        assert!(
+            s.verify_certificate(
+                Query::solve(&c.statement().left),
+                &wire.to_string(),
                 &mut s.budget()
             )
             .is_err()

@@ -5,6 +5,25 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Proportional radicals in exponents
+
+Against `41ec5e92`, two runs with seeds 291231 and 301291 each covered
+672 equations and inequalities. The first family expands
+`(r^u−r^m)(r^u−r^n)` for `u=√(a(x−p))` and writes `2u` as
+`√(4a(x−p))`, with optional shifts. The other compares products of
+powers of 2 and 3 with rational levels, including cancelled factors.
+Independent signs follow from comparing the radicand with squared
+integer levels on the original domain. The number certified rose
+from zero to 672 in each run. All 3,694 and 3,720 reported cells
+respectively agreed, including the undefined cells. All 1,108
+previously certified requests in the fixed set of 7,941 retained
+their statements, answers and cell reports.
+
+[Replay](CERTIFICATES.md#affine-relations-between-exponents) uses
+the existing multiplier evidence. The checker grew by 17 lines to
+19,485 and its dependency closure stayed at 23 packages. The
+producer grew by 59 lines to 17,477.
+
 ## Ordered sums of powers
 
 Against `b632d817`, [one change of variable](CERTIFICATES.md#sums-of-positive-powers)

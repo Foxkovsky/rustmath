@@ -173,13 +173,30 @@ pub(super) fn affine_relation(
 ) -> Result<Option<(Q, Q)>> {
     for a in line.scales() {
         m.pay(1, 0)?;
-        let diff = match alg_scale(f1, a, line, m)
+        let mut diff = match alg_scale(f1, a, line, m)
             .and_then(|v| alg_binary(Op::Subtract, f2, &v, line, m))
         {
             Ok(v) => v,
             Err(CertError::UnsupportedOperator) => continue,
             Err(e) => return Err(e),
         };
+        // Distinct generators may cancel. Check the radical part on every
+        // defined cell before using the remaining rational intercept.
+        if let Value::Radical(r) = &mut diff
+            && r.p.len() > 1
+            && r.q.len() == 1
+        {
+            let rational = core::mem::take(&mut r.p[0]);
+            match r.signed(line, m) {
+                Ok(s) if s.iter().all(|&x| x == 0) => {}
+                Ok(_) | Err(CertError::UnsupportedOperator | CertError::CompletenessUnproved) => {
+                    continue;
+                }
+                Err(e) => return Err(e),
+            }
+            r.p.truncate(1);
+            r.p[0] = rational;
+        }
         let Some(b) = alg_constant_value(&diff, line, m)? else {
             continue;
         };

@@ -252,6 +252,60 @@ fn weight(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
     })
 }
 
+// Align the generators only while proposing a slope. A common denominator
+// fixes the same square-root branch, including changes of sign at poles.
+fn rebase_radical(
+    cover: &mut Cover,
+    x: &Item,
+    y: &Item,
+    b: &mut Budget,
+) -> Result<Option<(Item, Item)>> {
+    let candidate = |t: &Item| {
+        matches!(t, Item::Quadratic(_))
+            || matches!(t, Item::SameBase(s) if s.index == 2)
+            || matches!(t, Item::Value(f, _) if f.b == 2 && f.a == 1 && f.signs.contains(&0))
+    };
+    if !candidate(x) || !candidate(y) {
+        return Ok(None);
+    }
+    let u = cover.extend(x, b)?;
+    let mut v = cover.extend(y, b)?;
+    let ([g], [h]) = (u.squares.as_slice(), v.squares.as_slice()) else {
+        return Ok(None);
+    };
+    if g.denominator != h.denominator
+        || g.square == h.square
+        || !u.den.0.contains_key(&0)
+        || !v.den.0.contains_key(&0)
+        || u.den.0.len() != 1
+        || v.den.0.len() != 1
+    {
+        return Ok(None);
+    }
+    let (Some(a), Some(d)) = (g.square.0.get(&0), h.square.0.get(&0)) else {
+        return Ok(None);
+    };
+    let (Some(ap), Some(dp)) = (a.leading(), d.leading()) else {
+        return Ok(None);
+    };
+    let ratio = dp.div(ap, b)?;
+    let Some(scale) = ratio.exact_sqrt(b)? else {
+        return Ok(None);
+    };
+    if a.scale(&ratio, b)? != *d {
+        return Ok(None);
+    }
+    let Some(coefficient) = v.num.0.get_mut(&1) else {
+        return Ok(None);
+    };
+    *coefficient = coefficient.scale(&scale, b)?;
+    v.squares[0].square.0.insert(0, a.scale(&Q::one(), b)?);
+    Ok(Some((
+        Item::Quadratic(Box::new(u)),
+        Item::Quadratic(Box::new(v)),
+    )))
+}
+
 pub(super) fn affine_relation(
     cover: &mut Cover,
     f1: &Item,
@@ -273,6 +327,11 @@ pub(super) fn affine_relation(
         cover.scale(a.clone(), b)?;
         return Ok(Some((a, beta)));
     }
+    let rebased = match rebase_radical(cover, f1, f2, b) {
+        Err(Error::Unsupported(_)) => None,
+        result => result?,
+    };
+    let (f1, f2) = rebased.as_ref().map_or((f1, f2), |(u, v)| (u, v));
     let scale = match (weight(f1, b)?, weight(f2, b)?) {
         (Some(a), Some(d)) if !a.is_zero() => Some(d.div(&a, b)?),
         _ => None,

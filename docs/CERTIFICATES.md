@@ -413,6 +413,18 @@ proposed multiplier cannot declare an intercept, remove a pole or
 supply any cell sign. Each use retains the original domain and
 separately checks the base and exponent arithmetic.
 
+For square roots with proportional radicands, the producer may use the
+positive rational square root of the leading coefficient ratio. It
+checks every coefficient of the radicands and the common square-root
+branch before proposing a slope. The checker retains both generators.
+When the denominator of `g−a f` is a plain polynomial, the checker
+separates the rational term of its numerator. The other terms must
+sum to zero on every defined cell, including isolated points. The
+existing radical sign calculation distinguishes equal and opposite
+branches before squaring. A zero norm alone is insufficient. Reducing
+the remaining polynomial fraction must give one rational constant
+across the whole common domain.
+
 ### Sums of positive powers
 
 After collecting like terms, keep every original domain restriction,
