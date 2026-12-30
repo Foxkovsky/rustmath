@@ -294,21 +294,9 @@ impl LinCombo {
     }
 
     fn combine_div(cover: &mut Cover, lhs: &Item, rhs: &Item, b: &mut Budget) -> Result<Item> {
-        let Item::LinCombo(lc) = lhs else {
-            let Some(r_red) = (match rhs {
-                Item::LinCombo(r) => r.try_reduce_to_item(cover, b)?,
-                _ => None,
-            }) else {
-                return Err(Error::Unsupported("cannot divide by unfactored linear sum"));
-            };
-            return Ok(Item::Factored(Box::new(Factored::combine(
-                op::DIV,
-                lhs,
-                &r_red,
-                b,
-            )?)));
-        };
-        if is_algebraic(rhs) {
+        if let Item::LinCombo(lc) = lhs
+            && is_algebraic(rhs)
+        {
             let mut out = lc.duplicate(b)?;
             cover.compare(rhs, &const_alg(Q::zero()), b)?;
             if alg_constant_value(rhs, b)?.is_some_and(|c| c.is_zero()) {
@@ -322,12 +310,11 @@ impl LinCombo {
             out.drop_zero_terms(b)?;
             return Ok(Item::LinCombo(Box::new(out)));
         }
-        let Some(l_red) = lc.try_reduce_to_item(cover, b)? else {
-            return Err(Error::Unsupported("cannot divide unfactored linear sum"));
-        };
+        // A sum can have a certified sign even when it does not factor.
+        // Leave each operand intact until a sign or a domain is requested.
         Ok(Item::Factored(Box::new(Factored::combine(
             op::DIV,
-            &l_red,
+            lhs,
             rhs,
             b,
         )?)))

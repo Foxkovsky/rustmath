@@ -244,3 +244,141 @@ fn ordered_differences_preserve_the_origin_and_every_pole() -> Result<()> {
         ),
     ])
 }
+
+#[test]
+fn signed_quotients_can_cancel_a_sum_only_on_its_domain() -> Result<()> {
+    solves(&[
+        (
+            r"\frac{5\cdot15^x+9^x+6}{2\cdot15^x+25^x+3}=2",
+            REAL,
+            r"\{0\}",
+        ),
+        (
+            r"\frac{-(5\cdot15^x+9^x+6)}{2\cdot15^x+25^x+3}=-2",
+            REAL,
+            r"\{0\}",
+        ),
+        (
+            r"\frac{5\cdot15^x+9^x+6}{2\cdot15^x+25^x+3}\ge 2",
+            REAL,
+            r"(-\infty,0]",
+        ),
+        (
+            r"2-\frac{5\cdot15^x+9^x+6}{2\cdot15^x+25^x+3}\ge0",
+            REAL,
+            r"[0,\infty)",
+        ),
+        (
+            r"\frac{5\cdot15^{1/x}+9^{1/x}+6}{2\cdot15^{1/x}+25^{1/x}+3}>2",
+            PUNCTURED,
+            r"(-\infty,0)",
+        ),
+        (
+            r"\frac{2\cdot6^x-2\cdot4^x-15}{6^x-9^x-5}>3",
+            REAL,
+            r"(-\infty,0)",
+        ),
+        (
+            r"\frac{5\cdot30^x+18^x+6\cdot2^x}{2\cdot15^x+25^x+3}=2\cdot2^x",
+            REAL,
+            r"\{0\}",
+        ),
+    ])
+}
+
+#[test]
+fn denominator_sign_and_holes_survive_zero_numerators() -> Result<()> {
+    // At zero the two sums vanish. Away from zero the sign of the
+    // denominator is the sign of x and the difference has opposite sign.
+    let d = r"30^x+25^x-15^x-9^x";
+    let n = r"2\cdot30^x-15^x-9^x";
+    solves(&[
+        (&format!(r"\frac{{{n}}}{{{d}}}<2"), PUNCTURED, PUNCTURED),
+        (&format!(r"\frac{{{n}}}{{{d}}}=2"), PUNCTURED, EMPTY),
+        (&format!(r"\frac{{{d}}}{{{d}}}-1=0"), PUNCTURED, PUNCTURED),
+        (&format!(r"\frac{{0}}{{{d}}}+1=1"), PUNCTURED, PUNCTURED),
+        (
+            r"\frac{9^x-2\cdot6^x+4^x}{9^x-2\cdot6^x+4^x}=1",
+            PUNCTURED,
+            PUNCTURED,
+        ),
+        (
+            r"\frac{2^x}{2^x-1}-\frac{2^x}{2^x-1}=0",
+            PUNCTURED,
+            PUNCTURED,
+        ),
+        (r"\frac{4^x-2}{2^x-1}\le2^x", PUNCTURED, "(0,1]"),
+    ])
+}
+
+#[test]
+fn constant_log_products_preserve_the_exponent_domain() -> Result<()> {
+    solves(&[
+        (r"2^{x\log_2(7)}\cdot7^{x^2+x}=1", REAL, r"\{-2,0\}"),
+        (r"2^{x\log_2(6)}=6^x", REAL, REAL),
+        (r"2^{-x\log_2(7)}=7^{-x}", REAL, REAL),
+        (r"2^{x\cdot(\log_2(7)-1)}=(\frac{7}{2})^x", REAL, REAL),
+        (r"4^{\log_2(3)\cdot x}=9^x", REAL, REAL),
+        (r"2^{(1/x)\log_2(1)}=1", PUNCTURED, PUNCTURED),
+        (r"2^{(1/x)\log_2(7)}=7^{1/x}", PUNCTURED, PUNCTURED),
+        (r"2^{(x/x)\log_2(7)}=7", PUNCTURED, PUNCTURED),
+        (r"2^{x\log_2(7x/x)}=7^x", PUNCTURED, PUNCTURED),
+        (r"(2/x\cdot x)^{x\log_2(7)}=7^x", PUNCTURED, PUNCTURED),
+        (
+            r"2^{-\sqrt{x}\log_2(1/4)}=8",
+            r"[0,\infty)",
+            r"\{\frac{9}{4}\}",
+        ),
+        (
+            r"3^{0\cdot\sqrt{x-2}\cdot\log_2(8)}=1",
+            r"[2,\infty)",
+            r"[2,\infty)",
+        ),
+    ])
+}
+
+#[test]
+fn log_factors_reduced_to_constants_keep_each_excluded_point() -> Result<()> {
+    const POS_NO_ONE: &str = r"(0,1) \cup (1,\infty)";
+    const POS_NO_TWO: &str = r"(0,2) \cup (2,\infty)";
+    const GAPS: &str = r"(-\infty,1) \cup (1,2) \cup (2,3) \cup (3,\infty)";
+    solves(&[
+        (r"2^{(1/(x-2))\cdot(\ln x-\ln x)}=1", POS_NO_TWO, POS_NO_TWO),
+        (
+            r"2^{(x-1)\cdot(\ln x/\ln x)}=2^{x-1}",
+            POS_NO_ONE,
+            POS_NO_ONE,
+        ),
+        (r"1^{x\cdot(1/\ln x)}=1", POS_NO_ONE, POS_NO_ONE),
+        (r"2^{x\cdot(\ln((x-2)^2)/\ln((x-2)^2))}=2^x", GAPS, GAPS),
+    ])
+}
+
+#[test]
+fn replay_rejects_restored_poles_and_reversed_numerators()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let s = Session::default();
+    for expr in [
+        r"\frac{2\cdot30^x-15^x-9^x}{30^x+25^x-15^x-9^x}<2",
+        r"2^{(1/x)\log_2(7)}=7^{1/x}",
+        r"2^{(x-1)\cdot(\ln x/\ln x)}=2^{x-1}",
+    ] {
+        let b = &mut s.budget();
+        let checked = s.solve(expr, b)?;
+        let wire: serde_json::Value = serde_json::from_str(&checked.export(b)?)?;
+        let cells = wire["report"]["cells"].as_array().ok_or("missing cells")?;
+        assert!(cells.iter().any(|c| c["left"] == "undefined"));
+        for (i, cell) in cells.iter().enumerate() {
+            let mut forged = wire.clone();
+            forged["report"]["cells"][i]["left"] = if cell["left"] == "undefined" {
+                "true"
+            } else {
+                "false"
+            }
+            .into();
+            let query = Query::solve(&checked.statement().left);
+            assert!(s.verify_certificate(query, &forged.to_string(), b).is_err());
+        }
+    }
+    Ok(())
+}

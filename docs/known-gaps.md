@@ -71,6 +71,13 @@ may correspond to an unrepresentable logarithmic cut. For example
 `log_3((1 + √5)/2)`. An incomplete level list cannot certify absence
 of solutions.
 
+A quotient of finite sums may be compared with an algebraic term
+or a single exponential monomial when the new numerator and the
+original denominator both have provable signs. Arbitrary sums of
+quotients need further rules. A product such as `x log_2(7)` in an
+exponent can be regrouped when the inner power is a checked positive
+constant. A varying inner base can still require a different proof.
+
 ## Implemented library layers
 
 - `math-kernel` stores immutable interned expressions, separate occurrence paths,

@@ -118,6 +118,55 @@ impl Factored {
         Ok(a)
     }
 
+    // Compute a signed numerator over the original D. Never multiply
+    // the comparison by D without checking the sign of D on its cell.
+    fn quotient_sum(
+        op: Op,
+        lhs: &Value,
+        rhs: &Value,
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Option<Self>> {
+        use super::LinCombo;
+        let (f, other, first) = match (lhs, rhs) {
+            (Value::Factored(f), c) => (f, c, true),
+            (c, Value::Factored(f)) => (f, c, false),
+            _ => return Ok(None),
+        };
+        let [(den @ Value::LinCombo(_), false)] = f.den.as_slice() else {
+            return Ok(None);
+        };
+        if !f.exact
+            || !f.guards.is_empty()
+            || !(is_algebraic(other) || matches!(other, Value::Exp(e) if e.is_monomial()))
+        {
+            return Ok(None);
+        }
+        let one = super::alg::const_alg(Q::one(), line);
+        let source = match f.num.as_slice() {
+            [(n, false)] => n,
+            [] => &one,
+            _ => return Ok(None),
+        };
+        let Some(mut n) = LinCombo::from_value(source, line, m)? else {
+            return Ok(None);
+        };
+        // Clearing terms leaves their validity mask in place.
+        match f.sign {
+            -1 => n = n.negate(line, m)?,
+            0 => n.terms.clear(),
+            1 => {}
+            _ => return Err(CertError::UnsupportedOperator),
+        }
+        let n = Value::LinCombo(Box::new(n));
+        let cd = LinCombo::combine(Op::Multiply, den, other, line, m)?;
+        let (a, b) = if first { (&n, &cd) } else { (&cd, &n) };
+        let numerator = LinCombo::combine(op, a, b, line, m)?;
+        let mut out = Self::combine(Op::Divide, &numerator, den, line, m)?;
+        out.valid = intersect_valid(&out.valid, &f.valid, m)?;
+        Ok(Some(out))
+    }
+
     pub(super) fn try_add_sub(
         op: Op,
         lhs: &Value,
@@ -125,6 +174,9 @@ impl Factored {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Option<Self>> {
+        if let Some(result) = Self::quotient_sum(op, lhs, rhs, line, m)? {
+            return Ok(Some(result));
+        }
         super::factored_add::try_add_sub(op, lhs, rhs, line, m)
     }
 

@@ -278,22 +278,9 @@ impl LinCombo {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Value> {
-        let Value::LinCombo(lc) = lhs else {
-            let Some(r_red) = (match rhs {
-                Value::LinCombo(r) => r.try_reduce_to_value(line, m)?,
-                _ => None,
-            }) else {
-                return Err(CertError::UnsupportedOperator);
-            };
-            return Ok(Value::Factored(Box::new(Factored::combine(
-                Op::Divide,
-                lhs,
-                &r_red,
-                line,
-                m,
-            )?)));
-        };
-        if is_algebraic(rhs) {
+        if let Value::LinCombo(lc) = lhs
+            && is_algebraic(rhs)
+        {
             let mut out = lc.duplicate(m)?;
             let r_signs = rhs.signs(line, m)?;
             for (v, s) in out.valid.iter_mut().zip(r_signs) {
@@ -309,12 +296,11 @@ impl LinCombo {
             out.drop_zero_terms(line, m)?;
             return Ok(Value::LinCombo(Box::new(out)));
         }
-        let Some(l_red) = lc.try_reduce_to_value(line, m)? else {
-            return Err(CertError::UnsupportedOperator);
-        };
+        // A sum can have a certified sign even when it does not factor.
+        // Leave each operand intact until a sign or a domain is requested.
         Ok(Value::Factored(Box::new(Factored::combine(
             Op::Divide,
-            &l_red,
+            lhs,
             rhs,
             line,
             m,

@@ -1,8 +1,8 @@
 //! Multiplicative container for mixed signed factors (`Algebraic`, `Exp`,
 //! `VarExp`, `Log`) supporting `Neg`, `Mul`, `Div`, integer `Pow`, `Abs`, and
 //! comparison against zero.
-use super::super::{Budget, Cover, Error, Form, Fraction, Item, Q, Result};
-use super::alg::{copy_alg, strict_const};
+use super::super::{Budget, Cover, Error, Form, Item, Q, Result};
+use super::alg::{const_alg, copy_alg, is_algebraic, strict_const};
 use math_kernel::op;
 
 pub(super) const MAX_FACTORED_LEN: usize = 64;
@@ -158,6 +158,58 @@ impl Factored {
         Ok(a)
     }
 
+    // (N/D) ± C and C ± (N/D). Keep D even if every term in the new
+    // numerator cancels, since its zero set still excludes inputs.
+    fn quotient_sum(
+        cover: &mut Cover,
+        name: &str,
+        lhs: &Item,
+        rhs: &Item,
+        b: &mut Budget,
+    ) -> Result<Option<Self>> {
+        use super::LinCombo;
+        let (f, c, reverse) = match (lhs, rhs) {
+            (Item::Factored(f), c) => (f, c, false),
+            (c, Item::Factored(f)) => (f, c, true),
+            _ => return Ok(None),
+        };
+        let [(d @ Item::LinCombo(_), false)] = f.den.as_slice() else {
+            return Ok(None);
+        };
+        if !f.exact
+            || !f.guards.is_empty()
+            || !(is_algebraic(c) || matches!(c, Item::Exp(e) if e.is_monomial()))
+        {
+            return Ok(None);
+        }
+        let one = const_alg(Q::one());
+        let n = match f.num.as_slice() {
+            [] => &one,
+            [(v, false)] => v,
+            _ => return Ok(None),
+        };
+        let Some(mut sum) = LinCombo::from_item(cover, n, b)? else {
+            return Ok(None);
+        };
+        if f.sign < 0 {
+            sum = sum.negate(cover, b)?;
+        }
+        if f.sign == 0 {
+            sum.terms.clear();
+        }
+        let n = Item::LinCombo(Box::new(sum));
+        let product = LinCombo::combine(cover, op::MUL, d, c, b)?;
+        let (x, y) = if reverse {
+            (&product, &n)
+        } else {
+            (&n, &product)
+        };
+        let top = LinCombo::combine(cover, name, x, y, b)?;
+        let mut out = Self::combine(op::DIV, &top, d, b)?;
+        out.invalid |= f.invalid;
+        Ok(Some(out))
+    }
+
     pub(in crate::lower) fn try_add_sub(
         cover: &mut Cover,
         name: &str,
@@ -165,6 +217,9 @@ impl Factored {
         rhs: &Item,
         b: &mut Budget,
     ) -> Result<Option<Self>> {
+        if let Some(result) = Self::quotient_sum(cover, name, lhs, rhs, b)? {
+            return Ok(Some(result));
+        }
         super::factored_add::try_add_sub(cover, name, lhs, rhs, b)
     }
 
@@ -265,7 +320,6 @@ impl Factored {
                 _ => Ok(()),
             };
         }
-        let _ = (Fraction::constant(Q::zero()), op::MUL);
         super::LinCombo::compare(cover, a, d, b)
     }
 }

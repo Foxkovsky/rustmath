@@ -5,6 +5,29 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Comparing finite sums in quotients and exponents
+
+Compared with `9c9f38d4`, the native solver now certifies
+`2^(x log_2(7)) 7^(x²+x) = 1` with the complete solution `{−2, 0}`.
+On the 7,941 fixed requests the certified count rose from 1,109 to
+1,110. All previous certificates retained their reports and aggregate
+size (2,223,401 bytes). In the editor the same question moved from
+a sound-only root list to a complete result. All 6,822 verified
+requests remained verified.
+
+Two additional series with seeds 301230 and 301231 varied the sign,
+base, exponent, factor order, poles and cancellation. Each went
+from 144 to 1,152 certified results. Direct checks of the original
+expressions covered 8,672 cells across both series. A separate set
+of 1,800 quotient combinations retained 700 previous results and
+added 91. None of these counts asserts coverage of arbitrary quotients.
+
+The release command-line executable grew by 8,840 bytes to 42,654,560
+bytes, with an incremental build time of 156 seconds on this host.
+Production sources grew by 67 lines in `math-algebra` and 64 lines
+in `math-cert`. The checker has 19,143 lines and its dependency
+closure still contains 23 packages. No new proof field was required.
+
 ## Retiring the nonlinear homogeneous exponential fallback
 
 The shared real-order path now handles the supported nonlinear cases

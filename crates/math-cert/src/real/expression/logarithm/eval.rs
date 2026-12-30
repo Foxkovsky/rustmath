@@ -4,7 +4,7 @@ use super::super::exp::alg::{
     alg_binary, alg_defined_mask, alg_scale, const_alg, intersect_valid, is_algebraic,
     is_exp_operand, value_defined,
 };
-use super::super::{CertError, Meter, Op, Q, Result, Scalar, SignDomain, Value};
+use super::super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
 use super::poly::{MAX_LOG_MERGE_EXP, base_pow_checked, reduced_rat};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
 use malachite_base::num::arithmetic::traits::Gcd;
@@ -251,6 +251,35 @@ pub(in crate::real::expression) fn try_const_base_power(
     if !is_algebraic(base) {
         return Ok(None);
     }
+    // Regroup b^(u L) only when both powers go through the checked
+    // constant-base rules. Preserve the entire original exponent domain.
+    if let Value::Factored(f) = exponent
+        && f.exact
+        && f.guards.is_empty()
+        && f.den.is_empty()
+        && let [(a, false), (d, false)] = f.num.as_slice()
+    {
+        let (log, u) = match (a, d) {
+            (l @ Value::Log(_), u) | (u, l @ Value::Log(_)) if is_algebraic(u) => (l, u),
+            _ => return Ok(None),
+        };
+        let sign = Q::from_pair(i64::from(f.sign), 1, m.bits())?;
+        let result = if let Some((c, _)) = super::const_log_rat(log, line, m)? {
+            let exp = alg_scale(u, &sign.checked_mul(&c, m.bits())?, line, m)?;
+            try_const_base_power(base, &exp, line, m)?
+        } else {
+            let Some(inner) = try_const_base_power(base, log, line, m)? else {
+                return Ok(None);
+            };
+            let u = alg_scale(u, &sign, line, m)?;
+            try_const_base_power(&inner, &u, line, m)?
+        };
+        let Some(result) = result else {
+            return Ok(None);
+        };
+        let valid = f.defined_mask(line, m)?;
+        return Ok(Some(apply_valid_mask_alg(result, &valid, m)?));
+    }
     match classify_const_base(base, m)? {
         ConstBaseKind::Invalid => Err(CertError::UnsupportedOperator),
         ConstBaseKind::One => {
@@ -258,11 +287,8 @@ pub(in crate::real::expression) fn try_const_base_power(
                 let b_def = alg_defined_mask(base, line, m)?;
                 let e_def = value_defined(exponent, line, m)?;
                 let valid = intersect_valid(&b_def, &e_def, m)?;
-                return Ok(Some(Value::Scalar(Scalar::checked(
-                    vec![Q::one()],
-                    vec![Q::one()],
-                    valid,
-                ))));
+                let one = const_alg(Q::one(), line);
+                return Ok(Some(apply_valid_mask_alg(one, &valid, m)?));
             }
             Ok(None)
         }

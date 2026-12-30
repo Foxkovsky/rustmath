@@ -519,6 +519,21 @@ total weight. For example, `7^t − 5^t + 3^t − 2^t` has the sign of
 `t`. A mixed sum outside this family can still be checked cell by cell
 when all its nonzero terms have the same sign.
 
+To compare `s N / D` with a term `C`, replay may form
+`(s N − C D) / D`. This requires the exact factors, including the
+sign `s`. A record retaining only the parity of a power cannot
+justify this identity. The denominator remains in the computation.
+Its sign and its zeros are checked on each cell, even when the new
+numerator vanishes identically. Reversing the subtraction reverses
+the new numerator. All original domains remain in force.
+
+A product in the exponent can use `b^(s u L) = (b^L)^(s u)`
+when both steps have a checked positive constant base. Here `u` is
+algebraic, `L` a logarithmic expression and `s` the sign of the
+product. If `L` reduces to a rational constant it can also scale `u`
+directly. Replay checks the domain of the entire original exponent.
+For example `2^((x−1) ln(x)/ln(x))` is still undefined at `1`.
+
 An inconclusive sign test returns `TranscendentalSignUnproved`. The solver
 reports this as unsupported when trying its own partition. Verification
 of external evidence rejects it. A missing sign boundary, malformed

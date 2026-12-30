@@ -1,11 +1,11 @@
 //! Affine argument alignment, linear sum merging, and rational binary
 //! combination for `LogRat` in `math-algebra`.
 use super::super::exp::alg::{
-    MAX_NEST_DEPTH, alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg,
-    copy_alg, is_algebraic, is_exp_operand, is_log_operand, nest_depth, plain_const_value,
+    MAX_NEST_DEPTH, alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, copy_alg,
+    is_algebraic, is_log_operand, nest_depth, plain_const_value,
 };
 use super::super::exp::poly::exact_log_int;
-use super::super::{Budget, Cover, Error, Form, Item, Poly, Q, Result};
+use super::super::{Budget, Cover, Form, Item, Poly, Q, Result};
 use super::poly::{MAX_LOG_ALIGN_EXP, MAX_LOG_MERGE_EXP, push_guard};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
 use malachite::base::num::arithmetic::traits::Gcd;
@@ -390,45 +390,6 @@ impl LogRat {
             }
             _ => Ok(None),
         }
-    }
-}
-
-pub(in crate::lower) fn try_const_base_power(
-    cover: &mut Cover,
-    base: &Item,
-    exponent: &Item,
-    b: &mut Budget,
-) -> Result<Option<Item>> {
-    if !is_algebraic(base) {
-        return Ok(None);
-    }
-    match classify_const_base(base, b)? {
-        ConstBaseKind::Invalid => Err(Error::Unsupported("non-positive exponential base")),
-        ConstBaseKind::One => {
-            if is_exp_operand(exponent) || matches!(exponent, Item::Log(_)) {
-                let one = const_alg(Q::one());
-                return Ok(Some(cover.require(&one, &[base, exponent], b)?));
-            }
-            Ok(None)
-        }
-        ConstBaseKind::PrimPower(r, p, q) => {
-            if let Item::Log(lg) = exponent
-                && let super::Log::Rat(lr) = lg.as_ref()
-                && let Some(res) = lr.try_exp_collapse(cover, base, &r, p, q, b)?
-            {
-                return Ok(Some(res));
-            }
-            if !is_exp_operand(exponent) {
-                return Ok(None);
-            }
-            alg_domain_cuts(cover, base, b)?;
-            let scale = Q::ratio(p, i64::from(q))?;
-            let scaled = alg_scale(cover, exponent, &scale, b)?;
-            Ok(Some(super::super::exp::Exp::from_const_base(
-                cover, &r, &scaled, b,
-            )?))
-        }
-        ConstBaseKind::Other => Ok(None),
     }
 }
 

@@ -1,6 +1,7 @@
 //! Unified checked logarithms in `math-algebra`: `LogRat` with `LogProd` fallback.
 use super::exp::alg::{
-    alg_binary, alg_domain_cuts, alg_scale, const_alg, is_algebraic, plain_const_value,
+    alg_binary, alg_domain_cuts, alg_scale, const_alg, is_algebraic, is_exp_operand,
+    plain_const_value,
 };
 use super::exp::poly::exact_log_int;
 use super::{Budget, Cover, Error, Form, Item, Poly, Q, Result};
@@ -15,13 +16,89 @@ mod quotient;
 mod rat;
 mod reduce_var;
 
-pub(super) use combine::try_const_base_power;
 use prod::LogProd;
 pub(in crate::lower) use quotient::try_log_quotient_sum;
+use rat::{ConstBaseKind, classify_const_base};
 pub(in crate::lower) use rat::{LogBase, LogRat};
 pub(in crate::lower) use reduce_var::{
     match_varexp_power_pair, try_var_log_base_swap, try_var_log_collapse,
 };
+
+fn const_log_rat(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
+    if let Item::Log(log) = item
+        && let Log::Rat(r) = log.as_ref()
+        && r.num.is_constant()
+        && r.den.is_constant()
+        && !r.den.coefficient(0).is_zero()
+    {
+        return Ok(Some(r.num.coefficient(0).div(&r.den.coefficient(0), b)?));
+    }
+    Ok(None)
+}
+
+pub(super) fn try_const_base_power(
+    cover: &mut Cover,
+    base: &Item,
+    exponent: &Item,
+    b: &mut Budget,
+) -> Result<Option<Item>> {
+    if !is_algebraic(base) {
+        return Ok(None);
+    }
+    // b^(u L) = (b^L)^u. The recursive calls take a single logarithm
+    // and an algebraic value, so neither re-enters the product case.
+    if let Item::Factored(f) = exponent
+        && f.exact
+        && !f.invalid
+        && f.den.is_empty()
+        && f.guards.is_empty()
+        && let [(a, false), (d, false)] = f.num.as_slice()
+    {
+        let (u, log) = if is_algebraic(a) { (a, d) } else { (d, a) };
+        if !is_algebraic(u) || !matches!(log, Item::Log(_)) {
+            return Ok(None);
+        }
+        f.domain_cuts(cover, b)?;
+        let sign = Q::from(i64::from(f.sign));
+        if let Some(c) = const_log_rat(log, b)? {
+            let exponent = alg_scale(cover, u, &sign.mul(&c, b)?, b)?;
+            return try_const_base_power(cover, base, &exponent, b);
+        }
+        let Some(inner) = try_const_base_power(cover, base, log, b)? else {
+            return Ok(None);
+        };
+        let u = alg_scale(cover, u, &sign, b)?;
+        return try_const_base_power(cover, &inner, &u, b);
+    }
+    match classify_const_base(base, b)? {
+        ConstBaseKind::Invalid => Err(Error::Unsupported("non-positive exponential base")),
+        ConstBaseKind::One => {
+            if is_exp_operand(exponent) || matches!(exponent, Item::Log(_)) {
+                let one = const_alg(Q::one());
+                return Ok(Some(cover.require(&one, &[base, exponent], b)?));
+            }
+            Ok(None)
+        }
+        ConstBaseKind::PrimPower(r, p, q) => {
+            if let Item::Log(lg) = exponent
+                && let Log::Rat(lr) = lg.as_ref()
+                && let Some(res) = lr.try_exp_collapse(cover, base, &r, p, q, b)?
+            {
+                return Ok(Some(res));
+            }
+            if !is_exp_operand(exponent) {
+                return Ok(None);
+            }
+            alg_domain_cuts(cover, base, b)?;
+            let scale = Q::ratio(p, i64::from(q))?;
+            let scaled = alg_scale(cover, exponent, &scale, b)?;
+            Ok(Some(super::exp::Exp::from_const_base(
+                cover, &r, &scaled, b,
+            )?))
+        }
+        ConstBaseKind::Other => Ok(None),
+    }
+}
 
 #[derive(Debug)]
 pub(in crate::lower) enum Log {
@@ -131,22 +208,10 @@ impl Cover {
         if let Some(diff) = LogRat::combine_item(self, op::SUB, left, right, b)? {
             return diff.cuts(self, b);
         }
-        if let Item::Log(l) = left
-            && let Log::Rat(lr) = l.as_ref()
-            && lr.num.is_constant()
-            && lr.den.is_constant()
-            && !lr.den.coefficient(0).is_zero()
-        {
-            let c = lr.num.coefficient(0).div(&lr.den.coefficient(0), b)?;
+        if let Some(c) = const_log_rat(left, b)? {
             return self.compare(&const_alg(c), right, b);
         }
-        if let Item::Log(r) = right
-            && let Log::Rat(rr) = r.as_ref()
-            && rr.num.is_constant()
-            && rr.den.is_constant()
-            && !rr.den.coefficient(0).is_zero()
-        {
-            let c = rr.num.coefficient(0).div(&rr.den.coefficient(0), b)?;
+        if let Some(c) = const_log_rat(right, b)? {
             return self.compare(left, &const_alg(c), b);
         }
         if let (Some(lhs), Some(rhs)) = (LogProd::read(left, b)?, LogProd::read(right, b)?) {
