@@ -197,7 +197,7 @@ impl SurdExp {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<bool> {
-        let Some((b0, k1, k2)) = lhs.base.align_bases(&rhs.base, m)? else {
+        let Some((b0, k1, k2)) = lhs.base.align_bases(&rhs.base, line, m)? else {
             return Ok(false);
         };
         let Some((alpha, beta)) = affine_relation(&lhs.exp, &rhs.exp, line, m)? else {

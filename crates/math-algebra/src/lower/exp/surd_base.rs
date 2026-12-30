@@ -1,14 +1,13 @@
 //! Exact quadratic irrational base `B = a + b*sqrt(d) > 1` (`d > 1` square-free,
 //! `a != 0, b != 0`), base alignment, and exact root levels in the selected embedding.
 use super::super::same_base::positive_root_count;
-use super::super::{Budget, Poly, Q, Result};
-use super::poly::strip_zero_roots;
+use super::super::{Budget, Cover, Poly, Q, Result};
+use super::poly::{MAX_ALIGN_SCALE, strip_zero_roots};
 use super::surd_extract::eval_poly_at_quad;
 use crate::{Boundary, Error, Partition};
 
 const MAX_SURD_POW: i64 = 16;
 const MAX_SURD_RADICAND: i64 = 10_000;
-const MAX_ALIGN_P: i64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::lower) struct QuadBase {
@@ -187,48 +186,43 @@ impl QuadBase {
         Ok(Some((base, mult)))
     }
 
-    fn try_bezout_23(b1: &Self, b2: &Self, br: &mut Budget) -> Result<Option<Self>> {
-        if b1.pow_int(3, br)? != b2.pow_int(2, br)? {
-            return Ok(None);
-        }
-        let Some(inv) = b1.inv(br)? else {
-            return Ok(None);
-        };
-        let (a0, b0) = Self::mul_elem((&inv.a, &inv.b), (&b2.a, &b2.b), b1.d, br)?;
-        let cand = Self {
-            a: a0,
-            b: b0,
-            d: b1.d,
-        };
-        Ok((cand.pow_int(2, br)? == Some((b1.a.clone(), b1.b.clone()))
-            && cand.pow_int(3, br)? == Some((b2.a.clone(), b2.b.clone())))
-        .then_some(cand))
-    }
-
     pub(in crate::lower) fn align_bases(
         &self,
         other: &Self,
+        cover: &mut Cover,
         br: &mut Budget,
     ) -> Result<Option<(Self, i64, i64)>> {
         if self.d != other.d {
             return Ok(None);
         }
-        if self == other {
-            return Ok(Some((self.clone(), 1, 1)));
-        }
-        for p in 2..=MAX_ALIGN_P {
-            if self.pow_int(p, br)? == Some((other.a.clone(), other.b.clone())) {
-                return Ok(Some((self.clone(), 1, p)));
+        let (mut x, mut y) = (self.clone(), other.clone());
+        // Original bases are x^a y^b and x^c y^d. Dividing the larger
+        // residual by the smaller adds its column to the other column.
+        // Row sums grow and bound the final coprime powers from below.
+        let (mut a, mut b, mut c, mut d) = (1, 0, 0, 1);
+        while (a + b).max(c + d) <= i64::from(MAX_ALIGN_SCALE) {
+            if x == y {
+                if self != other {
+                    cover.scale(Q::ratio(a + b, c + d)?, br)?;
+                }
+                return Ok(Some((x, a + b, c + d)));
             }
-            if other.pow_int(p, br)? == Some((self.a.clone(), self.b.clone())) {
-                return Ok(Some((other.clone(), p, 1)));
-            }
-        }
-        if let Some(c) = Self::try_bezout_23(self, other, br)? {
-            return Ok(Some((c, 2, 3)));
-        }
-        if let Some(c) = Self::try_bezout_23(other, self, br)? {
-            return Ok(Some((c, 3, 2)));
+            let da = x.a.sub(&y.a, br)?;
+            let db = x.b.sub(&y.b, br)?;
+            let (big, small) = if Self::sign_q(&da, &db, self.d, br)? > 0 {
+                b += a;
+                d += c;
+                (&mut x, &y)
+            } else {
+                a += b;
+                c += d;
+                (&mut y, &x)
+            };
+            let Some(r) = Self::div_elem((&big.a, &big.b), (&small.a, &small.b), self.d, br)?
+            else {
+                return Ok(None);
+            };
+            (big.a, big.b) = r;
         }
         Ok(None)
     }

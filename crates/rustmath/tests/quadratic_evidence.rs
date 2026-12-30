@@ -47,3 +47,38 @@ fn the_base_and_the_comparison_value_must_each_be_proved() -> Result {
     }
     Ok(())
 }
+
+#[test]
+fn common_generator_requires_a_proved_power_relation() -> Result {
+    let s = Session::default();
+    let b = &mut s.budget();
+    let answer = s.solve(r"(7+5\sqrt{2})^x < (41+29\sqrt{2})^x", b)?;
+    let wire: Value = serde_json::from_str(&answer.export(b)?)?;
+    let request = || Query::solve(&answer.statement().left);
+    assert_eq!(wire["witness"]["scales"], json!(["3/5", "1"]));
+    assert_eq!(
+        s.verify_certificate(request(), &wire.to_string(), b)?,
+        answer
+    );
+    let mut extra = wire.clone();
+    extra["witness"]["scales"] = json!(["1/16", "3/5", "1", "16"]);
+    let checked = s.verify_certificate(request(), &extra.to_string(), &mut s.budget())?;
+    assert_eq!(checked.conclusion(), answer.conclusion());
+    for scales in [
+        json!([]),
+        json!(["1"]),
+        json!(["1", "5/3"]),
+        json!(["-3/5", "1"]),
+        json!(["3/7", "1"]),
+        json!(["3/5"]),
+        json!(["3/17", "1"]),
+    ] {
+        let mut bad = wire.clone();
+        bad["witness"]["scales"] = scales;
+        assert!(
+            s.verify_certificate(request(), &bad.to_string(), &mut s.budget())
+                .is_err()
+        );
+    }
+    Ok(())
+}

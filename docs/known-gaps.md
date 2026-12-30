@@ -113,8 +113,11 @@ of solutions.
   route verifies constant rational functions of a square root and
   constant radical towers on the entire checked line. It cannot replace
   an expression with a hole by a total constant. Distinct presentations
-  of the same quadratic field can require a different proposal. Failure
-  to find a representation leaves that reduction unavailable.
+  of the same quadratic field can require a different proposal. The
+  common-generator route requires a reduced pair of powers at most
+  16 for the normalized bases. Polynomial and exponent bounds also
+  apply after substitution. Failure to align two bases proves nothing
+  about their order or multiplicative independence.
 
 - [Finite plane projection](ALGEBRA.md#finite-projection-of-plane-systems)
   handles any number of rational polynomial rows with a finite set of

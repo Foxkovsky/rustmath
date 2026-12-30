@@ -77,6 +77,66 @@ fn surd_base_equations_and_inequalities() -> Result<()> {
 }
 
 #[test]
+fn commensurable_quadratic_bases_keep_original_poles_and_directions() -> Result<()> {
+    // u = 1+√2, norm -1. Use u^3, u^5 and their inverses without an explicit u.
+    solves(&[
+        (
+            r"(7+5\sqrt{2})^x<(41+29\sqrt{2})^x",
+            r"\mathbb{R}",
+            r"(0,\infty)",
+        ),
+        (
+            r"(41+29\sqrt{2})^x<(7+5\sqrt{2})^x",
+            r"\mathbb{R}",
+            r"(-\infty,0)",
+        ),
+        (
+            r"(7+5\sqrt{2})^x<(29\sqrt{2}-41)^x",
+            r"\mathbb{R}",
+            r"(-\infty,0)",
+        ),
+        (
+            r"(7+5\sqrt{2})^{\frac{x-1}{x+2}}>(41+29\sqrt{2})^{\frac{x-1}{x+2}}",
+            r"(-\infty,-2) \cup (-2,\infty)",
+            r"(-2,1)",
+        ),
+        (
+            r"\log_{7+5\sqrt{2}}(x)>\log_{41+29\sqrt{2}}(x)",
+            r"(0,\infty)",
+            r"(1,\infty)",
+        ),
+        (
+            r"3\log_{7+5\sqrt{2}}(x)-5\log_{41+29\sqrt{2}}(x)=0",
+            r"(0,\infty)",
+            r"(0,\infty)",
+        ),
+    ])
+}
+
+#[test]
+fn shared_factors_and_large_reduced_powers() -> Result<()> {
+    // u^6 and u^10 reduce to powers 3 and 5 of u^2. The second pair
+    // exercises the largest admitted exponent after normalization.
+    solves(&[
+        (
+            r"(99+70\sqrt{2})^x>(3363+2378\sqrt{2})^x",
+            r"\mathbb{R}",
+            r"(-\infty,0)",
+        ),
+        (
+            r"(275807+195025\sqrt{2})^x<(665857+470832\sqrt{2})^x",
+            r"\mathbb{R}",
+            r"(0,\infty)",
+        ),
+        (
+            r"(7+5\sqrt{2})^{5x}=(41+29\sqrt{2})^{3x}",
+            r"\mathbb{R}",
+            r"\mathbb{R}",
+        ),
+    ])
+}
+
+#[test]
 fn surd_base_domain_guards_and_negative_base_refusal() -> Result<()> {
     solves(&[
         // Cancelled denominator guard preserved: ((2+sqrt(3))^x - 1)/((2+sqrt(3))^x - 1) = 1 => R \ {0}

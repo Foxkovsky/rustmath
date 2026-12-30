@@ -158,7 +158,7 @@ pub(super) fn try_align_surd_or_recip(
     m: &mut Meter<'_>,
 ) -> Result<bool> {
     if let (LogBase::Surd(b1), LogBase::Surd(b2)) = (&lhs.base, &rhs.base) {
-        let Some((b0, k1, k2)) = b1.align_bases(b2, m)? else {
+        let Some((b0, k1, k2)) = b1.align_bases(b2, line, m)? else {
             return Ok(false);
         };
         if k1 <= 0 || k2 <= 0 {

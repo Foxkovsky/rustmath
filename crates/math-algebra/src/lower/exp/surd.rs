@@ -255,7 +255,7 @@ impl SurdExp {
         cover: &mut Cover,
         b: &mut Budget,
     ) -> Result<bool> {
-        let Some((b0, k1, k2)) = lhs.base.align_bases(&rhs.base, b)? else {
+        let Some((b0, k1, k2)) = lhs.base.align_bases(&rhs.base, cover, b)? else {
             return Ok(false);
         };
         let Some((alpha, beta)) = affine_relation(cover, &lhs.exp, &rhs.exp, b)? else {

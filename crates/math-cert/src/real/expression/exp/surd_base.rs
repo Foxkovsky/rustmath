@@ -1,13 +1,11 @@
 //! Exact arithmetic and alignment of positive quadratic irrational bases.
-use super::super::{CertError, Meter, Q, Result};
+use super::super::{CertError, Meter, Q, Result, SignDomain};
 use malachite_base::num::arithmetic::traits::Gcd;
 
 pub(super) fn reduced_q(num: i64, den: i64, bits: u64) -> Result<Q> {
     let g = i64::try_from(num.unsigned_abs().gcd(den.unsigned_abs())).unwrap_or(1);
     Q::from_pair(num / g, den / g, bits)
 }
-
-const MAX_ALIGN_P: i64 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::real) struct QuadBase {
@@ -47,33 +45,25 @@ impl QuadBase {
         Ok((na, nb))
     }
 
-    pub(super) fn div_elem(
-        (a1, b1): (&Q, &Q),
-        (a2, b2): (&Q, &Q),
-        d: i64,
-        bits: u64,
-    ) -> Result<Option<(Q, Q)>> {
-        let dq = Q::from_pair(d, 1, bits)?;
-        let norm = a2
-            .checked_mul(a2, bits)?
-            .checked_sub(&b2.checked_mul(b2, bits)?.checked_mul(&dq, bits)?, bits)?;
+    fn quotient(numerator: (&Q, &Q), divisor: &Self, bits: u64) -> Result<Self> {
+        let Self { a, b, d } = divisor;
+        let dq = Q::from_pair(*d, 1, bits)?;
+        let norm = a
+            .checked_mul(a, bits)?
+            .checked_sub(&b.checked_mul(b, bits)?.checked_mul(&dq, bits)?, bits)?;
         if norm.is_zero() {
-            return Ok(None);
+            return Err(CertError::NonCanonicalWitness);
         }
-        let (na, nb) = Self::mul_elem((a1, b1), (a2, &b2.neg()), d, bits)?;
-        Ok(Some((
-            na.checked_div(&norm, bits)?,
-            nb.checked_div(&norm, bits)?,
-        )))
+        let (u, v) = Self::mul_elem(numerator, (a, &b.neg()), *d, bits)?;
+        Ok(Self {
+            a: u.checked_div(&norm, bits)?,
+            b: v.checked_div(&norm, bits)?,
+            d: *d,
+        })
     }
 
     pub(super) fn inv(&self, bits: u64) -> Result<Self> {
-        let Some((a, b)) =
-            Self::div_elem((&Q::one(), &Q::zero()), (&self.a, &self.b), self.d, bits)?
-        else {
-            return Err(CertError::NonCanonicalWitness);
-        };
-        Ok(Self { a, b, d: self.d })
+        Self::quotient((&Q::one(), &Q::zero()), self, bits)
     }
 
     pub(in crate::real::expression) fn pow_int(&self, k: i64, m: &mut Meter<'_>) -> Result<(Q, Q)> {
@@ -91,26 +81,10 @@ impl QuadBase {
         Ok(acc)
     }
 
-    fn try_bezout_23(b1: &Self, b2: &Self, m: &mut Meter<'_>) -> Result<Option<Self>> {
-        if b1.pow_int(3, m)? != b2.pow_int(2, m)? {
-            return Ok(None);
-        }
-        let bits = m.bits();
-        let inv = b1.inv(bits)?;
-        let (a0, b0) = Self::mul_elem((&inv.a, &inv.b), (&b2.a, &b2.b), b1.d, bits)?;
-        let cand = Self {
-            a: a0,
-            b: b0,
-            d: b1.d,
-        };
-        Ok((cand.pow_int(2, m)? == (b1.a.clone(), b1.b.clone())
-            && cand.pow_int(3, m)? == (b2.a.clone(), b2.b.clone()))
-            .then_some(cand))
-    }
-
     pub(in crate::real::expression) fn align_bases(
         &self,
         other: &Self,
+        line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Option<(Self, i64, i64)>> {
         if self.d != other.d {
@@ -119,19 +93,33 @@ impl QuadBase {
         if self == other {
             return Ok(Some((self.clone(), 1, 1)));
         }
-        for p in 2..=MAX_ALIGN_P {
-            if self.pow_int(p, m)? == (other.a.clone(), other.b.clone()) {
-                return Ok(Some((self.clone(), 1, p)));
+        // A claimed p/q dictates every division. Reversing the steps from
+        // equal residuals at (1,1) proves both powers of the same generator.
+        let bits = m.bits();
+        'scale: for ratio in line.scales() {
+            m.pay(1, 0)?;
+            let (p, q) = ratio.exponent()?;
+            let q = i64::from(q);
+            if p <= 0 || p == q {
+                continue;
             }
-            if other.pow_int(p, m)? == (self.a.clone(), self.b.clone()) {
-                return Ok(Some((other.clone(), p, 1)));
+            let (mut i, mut j) = (p, q);
+            let (mut x, mut y) = (self.clone(), other.clone());
+            while i != j {
+                if i < j {
+                    core::mem::swap(&mut i, &mut j);
+                    core::mem::swap(&mut x, &mut y);
+                }
+                m.pay(16, 96)?;
+                x = Self::quotient((&x.a, &x.b), &y, bits)?;
+                i -= j;
+                if Self::sign_q(&x.a.checked_sub(&Q::one(), bits)?, &x.b, self.d, bits)? <= 0 {
+                    continue 'scale;
+                }
             }
-        }
-        if let Some(c) = Self::try_bezout_23(self, other, m)? {
-            return Ok(Some((c, 2, 3)));
-        }
-        if let Some(c) = Self::try_bezout_23(other, self, m)? {
-            return Ok(Some((c, 3, 2)));
+            if i == 1 && x == y {
+                return Ok(Some((x, p, q)));
+            }
         }
         Ok(None)
     }

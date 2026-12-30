@@ -5,6 +5,26 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Common powers of quadratic bases
+
+Replacing the small power scan and special handling of 2 and 3 with
+bounded Euclidean descent removed six producer lines and twelve checker
+lines against `3448a5b3`. The 7,941 fixed requests retained 1,108
+certified answers with identical statements, conclusions and cell
+reports. One certificate needed a further ratio in `scales`, adding
+four bytes.
+
+Two generated runs used seeds 301230 and 301231. Each constructed
+672 comparisons from known integer powers of `c + √d`, including
+reciprocals, affine and rational exponents, quotients and logarithms.
+The reference compared the original powers using their chosen integer
+exponents and evaluated the rational argument signs and holes. The
+earlier solver certified 99 and 104 respectively. The new route
+certified all 672 in each run, with all 2,184 cells per run matching.
+Each run also included 84 controls with bases `2 + √2` and `1 + √2`.
+Their norms have different absolute values, 2 and 1, ruling out
+equality of any positive powers. All controls remained unsupported.
+
 ## Checking proposed quadratic constants
 
 Against `8c3d1422`, removing field discovery and denesting from replay
@@ -153,7 +173,7 @@ multiplicity and excluded input points separately. Both implementations
 certified every instance. All 33,670 cell verdicts agreed with the
 calculation.
 
-### Release builds across the first two evidence changes
+### Release builds during the evidence changes
 
 The following Linux builds used the same release profile and lockfiles,
 rebuilding local packages with cached dependencies. The bridge was
@@ -164,6 +184,7 @@ observations.
 | --- | ---: | ---: | ---: | ---: |
 | `ed63c666` | 23,886,632 | 10,680,592 | 329.4 s | 39.5 s |
 | `f9db12a2` | 23,849,208 | 10,733,816 | 219.6 s | 16.1 s |
+| `3448a5b3` | 23,813,376 | 10,749,752 | 176.5 s | 11.6 s |
 
 ## Checking supplied root coordinates
 

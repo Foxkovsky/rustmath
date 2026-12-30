@@ -163,8 +163,8 @@ is omitted when empty. A proof that needs a projection must supply it.
 The optional `witness.levels` array supplies [root coordinates](#checked-root-coordinates).
 The optional `witness.scales` array supplies [exponent multipliers](#affine-relations-between-exponents).
 The optional `witness.quadratics` array supplies [quadratic constants](#quadratic-constants).
-Reissue proofs that relied on implicit levels, multipliers or extraction of
-quadratic constants in exponential and logarithmic reductions.
+Reissue proofs that relied on implicit levels, multipliers, base alignment
+or extraction of quadratic constants in exponential and logarithmic reductions.
 
 For `derivative` the checker first reconstructs an unreduced rational
 pair `P,Q` and its original exclusions. It computes the polynomials
@@ -330,6 +330,23 @@ the root. These tests use the original algebraic value and the existing
 sign rules. A failed match supplies no fact about the expression.
 Different radicands can prevent alignment and never prove inequality.
 
+For distinct normalized generators `α,β > 1` in the same field, a
+positive `p/q` from `scales` can propose `α = γ^p` and `β = γ^q`.
+The producer uses exact comparisons in the chosen embedding to divide
+the larger residual by the smaller. It tracks the exponents of the
+original pair in the two residuals. The matrix starts at the identity
+and each division adds one column to the other. When the residuals
+agree, row sums give the powers. The determinant stays one, so those
+powers are coprime.
+
+The checker instead starts at `(p,α),(q,β)`. With the larger integer
+first, replace `(i,x)` by `(i−j,x/y)`. Division uses the signed field
+norm. Each quotient must exceed one. At equal integers require both
+to be one and the residuals to be identical. Reversing the operations
+proves both original powers. At most 15 divisions are needed for a
+candidate. The same identity converts logarithms by dividing by the
+respective powers. Exponent and argument domains still apply.
+
 ### Same-base fractional powers
 
 Rational arithmetic on fractional powers of one rational base `H(x)` is
@@ -434,7 +451,8 @@ sign on an active cell stops replay. A proved pole excludes that cell.
 To align positive bases, the producer can propose nonzero rational
 multipliers in `scales`. They are canonical, strictly increasing and
 have numerator magnitude and denominator at most 16. The checker
-reuses these proposals across relations. For each pair `f,g` it needs
+reuses these proposals across relations and [quadratic bases](#quadratic-constants).
+For each pair `f,g` it needs
 an identity `g=a f+b`. Given `a` it computes `g−a f` using its own
 arithmetic and requires a rational constant `b`. The difference must
 be defined on the entire intersection of the original domains.

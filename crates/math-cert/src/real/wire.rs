@@ -61,7 +61,7 @@ pub struct Witness {
     /// Strictly increasing candidates for log values and exponential exponents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<String>,
-    /// Candidate slopes for affine relations between exponents.
+    /// Candidates for affine slopes and ratios of powers of a common quadratic base.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scales: Vec<String>,
     /// Proposed quadratic coefficients or positive bases, ordered by value tuple.
