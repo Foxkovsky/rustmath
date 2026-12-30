@@ -13,15 +13,14 @@ mod quotient;
 mod rat;
 mod reduce_var;
 
+pub(in crate::real::expression) use align_base::match_power_pair as match_varexp_power_pair;
 pub(super) use eval::try_const_base_power;
 pub(in crate::real::expression) use poly::{push_guard, subst_affine};
 use prod::LogProd;
 pub(super) use prod::{copy_algebraic, primitive};
 pub(in crate::real::expression) use quotient::try_log_quotient_sum;
 pub(in crate::real::expression) use rat::{LogBase, LogRat};
-pub(in crate::real::expression) use reduce_var::{
-    match_varexp_power_pair, try_var_log_base_swap, try_var_log_collapse,
-};
+pub(in crate::real::expression) use reduce_var::{try_var_log_base_swap, try_var_log_collapse};
 
 #[derive(Debug)]
 pub(in crate::real) enum Log {

@@ -1,69 +1,77 @@
 //! Power-aligned variable bases, `Prim`-to-`Alg` un-inversion, reciprocal
 //! variable-base logs, and logarithm chain-rule products in `math-algebra`.
 use super::super::exp::alg::{alg_binary, alg_constant_value, const_alg, copy_alg};
-use super::super::{Budget, Cover, Item, Poly, Q, Result};
+use super::super::{Budget, Cover, Form, Item, Poly, Q, Result};
 use super::poly::{MAX_LOG_DEG, poly_bits_ok, push_guard};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
 use malachite::base::num::arithmetic::traits::Gcd;
 use math_kernel::op;
 
-pub(super) const POWER_PAIRS: [(i64, u32); 14] = [
-    (1, 1),
-    (1, 2),
-    (2, 1),
-    (-1, 1),
-    (-2, 1),
-    (-1, 2),
-    (3, 1),
-    (1, 3),
-    (-3, 1),
-    (-1, 3),
-    (4, 1),
-    (1, 4),
-    (-4, 1),
-    (-1, 4),
-];
+// In a reduced rational function, taking a nonzero power multiplies
+// max(deg numerator, deg denominator) by the absolute exponent.
+// This works even for equal degrees, poles and negative exponents.
+fn height(f: &crate::Fraction) -> u32 {
+    f.numerator()
+        .degree()
+        .unwrap_or(0)
+        .max(f.denominator().degree().unwrap_or(0)) as u32
+}
 
-pub(super) fn check_power_pair(
-    cover: &mut Cover,
-    x: &Item,
-    y: &Item,
-    p: i64,
-    q: u32,
-    b: &mut Budget,
-) -> Result<bool> {
-    if p == 1
-        && q == 1
-        && let Ok(diff) = alg_binary(cover, op::SUB, y, x, b)
-        && alg_constant_value(&diff, b)?.is_some_and(|c| c.is_zero())
-    {
-        return Ok(true);
+pub(super) fn arg_height((n, d): (&Item, &Item), b: &mut Budget) -> Result<Option<u32>> {
+    let (Item::Value(Form::PLAIN, n), Item::Value(Form::PLAIN, d)) = (n, d) else {
+        return Ok(None);
+    };
+    if d.numerator().is_constant() && d.denominator().is_constant() {
+        return Ok(Some(height(n)));
     }
-    let p_abs = p.unsigned_abs() as u32;
-    let (Ok(yq), Ok(xp)) = (alg_int_pow(cover, y, q, b), alg_int_pow(cover, x, p_abs, b)) else {
-        return Ok(false);
+    Ok(Some(height(&n.combine(crate::Binary::Divide, d, b)?)))
+}
+
+// Rank a pair of rational functions without searching a grid. For constants
+// or other types, fall back to bounded coprime candidates.
+pub(super) fn candidates(
+    degrees: Option<(u32, u32)>,
+    cap: u32,
+) -> impl Iterator<Item = (i64, u32)> {
+    let ratio = degrees.filter(|&(a, b)| a != 0 || b != 0).map(|(a, b)| {
+        let g = a.gcd(b);
+        (b / g, a / g)
+    });
+    let bound = if ratio.is_some() { 0 } else { cap };
+    let small = (1..=bound).flat_map(move |q| {
+        (1..=bound)
+            .filter(move |&p| p.gcd(q) == 1)
+            .map(move |p| (p, q))
+    });
+    ratio
+        .into_iter()
+        .filter(|&(p, q)| (1..=16).contains(&p) && (1..=16).contains(&q))
+        .chain(small)
+        .flat_map(|(p, q)| [(i64::from(p), q), (-i64::from(p), q)])
+}
+
+pub(super) fn power_pairs(x: &Item, y: &Item) -> impl Iterator<Item = (i64, u32)> {
+    let degrees = match (x, y) {
+        (Item::Value(Form::PLAIN, x), Item::Value(Form::PLAIN, y)) => Some((height(x), height(y))),
+        _ => None,
     };
-    let ratio = if p > 0 {
-        alg_binary(cover, op::DIV, &yq, &xp, b)
-    } else {
-        alg_binary(cover, op::MUL, &yq, &xp, b)
-    };
-    Ok(ratio
-        .ok()
-        .and_then(|r| alg_constant_value(&r, b).ok().flatten())
-        .is_some_and(|c| c.is_one()))
+    candidates(degrees, 4)
 }
 
 /// Checks whether `y^q == x^p` (on positive domains) for a small coprime `(p, q)`.
-pub(super) fn match_power_pair(
+pub(in crate::lower) fn match_power_pair(
     cover: &mut Cover,
     x: &Item,
     y: &Item,
     b: &mut Budget,
 ) -> Result<Option<(i64, u32)>> {
-    for (p, q) in POWER_PAIRS {
-        if check_power_pair(cover, x, y, p, q, b)? {
-            return Ok(Some((p, q)));
+    let one = const_alg(Q::one());
+    for (p, q) in power_pairs(x, y) {
+        if let Some(hit) =
+            super::combine::check_align_ratio(cover, (y, &one), (x, &one), p, q, None, b)?
+        {
+            cover.power_relation(hit, b)?;
+            return Ok(Some((hit.0, hit.2)));
         }
     }
     Ok(None)

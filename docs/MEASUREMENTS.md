@@ -5,6 +5,44 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Verifying proposed relations between powers
+
+Compared with `afa9d18b`, removing the logarithm argument and base
+searches cut `math-cert` from 19,143 to 19,005 production lines.
+The checker still has 23 packages in its dependency closure.
+The producer uses the degrees of reduced rational functions and fell
+from 17,596 to 17,561 lines. One line in `math-core` passes through
+the [untrusted proposals](CERTIFICATES.md#relations-between-powers).
+The release command-line executable shrank from 42,654,560 to
+42,578,952 bytes. The incremental build took 129 seconds.
+
+Of 7,941 fixed requests, native certification rose from 1,110 to
+1,111. The added equation `log_x |2x²−3| = 4 log_(|2x²−3|) x` has
+roots `√(1/2)`, `√((3+√17)/4)` and `√3`. All previous statements
+and conclusions were identical. One partition gained a cut in an
+undefined region. Comparison on the union of both partitions agreed
+at every point and on every open interval. The editor retained all
+6,822 verified results with no answer changes.
+
+Four interleaved release runs per version used the same 1,110 inputs
+and separate budgets for solving and replay. The median totals on
+this host were as follows.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Solve including internal checking | 697 ms | 588 ms |
+| Separate certificate replay | 460 ms | 380 ms |
+| Charged solve operations | 8,624,741 | 6,384,151 |
+| Charged solve bytes | 195,254,385 | 149,130,625 |
+| Serialized proof bytes | 2,224,725 | 2,226,387 |
+
+The byte budget accounts for cumulative charges. Peak resident
+memory is measured separately. Two further sets of 1,008 comparisons with seeds 301230
+and 301231 went from 919 and 918 certifications to 1,008 each.
+Checks against the original powers covered 11,284 cells. A further
+600 comparisons with positive and negative exponents on the base
+retained all results, including the direction change at base one.
+
 ## Comparing finite sums in quotients and exponents
 
 Compared with `9c9f38d4`, the native solver now certifies

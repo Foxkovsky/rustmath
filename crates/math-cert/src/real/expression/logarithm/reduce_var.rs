@@ -6,38 +6,10 @@ use super::super::exp::alg::{
 };
 use super::super::exp::factored::Factored;
 use super::super::exp::poly::poly_deg;
-use super::super::{Form, Meter, Op, Q, Result, Scalar, SignDomain, Value};
-use super::align_base::{POWER_PAIRS, alg_quotient, check_power_pair, match_power_pair};
+use super::super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value};
+use super::align_base::{alg_quotient, match_power_pair};
 use super::poly::reduced_rat;
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
-
-/// Extended power-pair matcher for `VarExp` algebraic RHS comparisons (`rhs^q == base^p`).
-pub(in crate::real::expression) fn match_varexp_power_pair(
-    base: &Value,
-    rhs: &Value,
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<Option<(i64, u32)>> {
-    if let Some(hit) = match_power_pair(base, rhs, line, m)? {
-        return Ok(Some(hit));
-    }
-    let small_plain = matches!(
-        base,
-        Value::Scalar(s)
-            if s.form == Form::PLAIN && poly_deg(&s.p) <= 2 && poly_deg(&s.q) <= 2
-    );
-    if !small_plain {
-        return Ok(None);
-    }
-    for p_abs in 5..=16i64 {
-        for p in [p_abs, -p_abs] {
-            if check_power_pair(base, rhs, p, 1, line, m)? {
-                return Ok(Some((p, 1)));
-            }
-        }
-    }
-    Ok(None)
-}
 
 fn reduce_var_log_ratio(
     ratio: &Value,
@@ -89,20 +61,17 @@ pub(super) fn try_reduce_var_base_log(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Value>> {
-    for (p, q) in POWER_PAIRS {
-        let p_abs = p.unsigned_abs() as u32;
-        let (Ok(aq), Ok(bp)) = (
-            alg_int_pow(arg, q, line, m),
-            alg_int_pow(base_val, p_abs, line, m),
-        ) else {
-            continue;
-        };
-        let Ok(ratio) = (if p > 0 {
-            alg_binary(Op::Divide, &aq, &bp, line, m)
-        } else {
-            alg_binary(Op::Multiply, &aq, &bp, line, m)
-        }) else {
-            continue;
+    for (p, _, q) in super::combine::proposals(line).filter(|&(_, k, _)| k == 0) {
+        m.pay(1, 0)?;
+        let op = if p > 0 { Op::Divide } else { Op::Multiply };
+        let ratio = alg_int_pow(arg, q, line, m).and_then(|aq| {
+            let bp = alg_int_pow(base_val, p.unsigned_abs() as u32, line, m)?;
+            alg_binary(op, &aq, &bp, line, m)
+        });
+        let ratio = match ratio {
+            Ok(ratio) => ratio,
+            Err(e @ CertError::BudgetExceeded(_)) => return Err(e),
+            Err(_) => continue,
         };
         if let Some(res) = reduce_var_log_ratio(&ratio, base_val, p, q, valid, line, m)? {
             return Ok(Some(res));

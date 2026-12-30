@@ -399,6 +399,9 @@ Products, quotients and rational multiples are supported when
 [signs and cancellation](CERTIFICATES.md#order-of-real-logarithms)
 reduce the comparison to algebraic order. This includes a change of
 base, proportional constant bases and variable bases crossing 1.
+[Power relations](CERTIFICATES.md#relations-between-powers) can also
+reduce `\log_{x^3}(x^5)` to `5/3` while preserving both `x > 0`
+and `x ≠ 1`.
 
 ```rust
 use rustmath::{Session, Status};

@@ -4,127 +4,65 @@ use super::super::exp::alg::{
     MAX_NEST_DEPTH, alg_binary, alg_constant_value, alg_defined_mask, alg_scale, copy_alg,
     intersect_valid, is_algebraic, is_log_operand, nest_depth, plain_const_with_mask,
 };
-use super::super::exp::poly::{exact_log_int, poly_deg};
-use super::super::{Form, Meter, Op, Q, Result, SignDomain, Value};
-use super::poly::{MAX_LOG_ALIGN_EXP, MAX_LOG_MERGE_EXP, push_guard, reduced_rat};
-use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
+use super::super::{CertError, Meter, Op, Q, Result, SignDomain, Value};
+use super::poly::{MAX_LOG_MERGE_EXP, base_pow_checked, push_guard, reduced_rat};
+use super::rat::{LogBase, LogRat, alg_int_pow};
 use crate::poly_q;
 use malachite_base::num::arithmetic::traits::Gcd;
 
-fn plain_deg_diff(n: &Value, d: &Value) -> Option<i64> {
-    let (Value::Scalar(sn), Value::Scalar(sd)) = (n, d) else {
-        return None;
-    };
-    if sn.form != Form::PLAIN
-        || sd.form != Form::PLAIN
-        || sn.p.is_empty()
-        || sn.q.is_empty()
-        || sd.p.is_empty()
-        || sd.q.is_empty()
-    {
-        return None;
-    }
-    let dn = poly_deg(&sn.p) as i64 - poly_deg(&sn.q) as i64;
-    let dd = poly_deg(&sd.p) as i64 - poly_deg(&sd.q) as i64;
-    Some(dn - dd)
+// Replay never infers an exponent from polynomial degrees or samples.
+// Signs and domains are checked separately, before the substitution.
+pub(super) fn proposals(line: &dyn SignDomain) -> impl Iterator<Item = (i64, i64, u32)> {
+    std::iter::once((1, 0, 1)).chain(line.power_relations().iter().copied())
 }
 
-fn match_align_gamma(
-    ratio: &Value,
-    p: i64,
-    q: u32,
+fn check_relation(
+    (a, b): (&Value, &Value),
+    (c, d): (&Value, &Value),
+    (p, k, q): (i64, i64, u32),
+    prim: Option<&Q>,
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<bool> {
+    let factor = if k == 0 {
+        Q::one()
+    } else {
+        let Some(r) = prim else { return Ok(false) };
+        let Some(gamma) = base_pow_checked(r, k, m)? else {
+            return Ok(false);
+        };
+        gamma
+    };
+    let (c, d) = if p > 0 { (c, d) } else { (d, c) };
+    let power = p.unsigned_abs() as u32;
+    let mut cross = |num: &Value, den: &Value| {
+        let n = alg_int_pow(num, q, line, m)?;
+        let d = alg_int_pow(den, power, line, m)?;
+        alg_binary(Op::Multiply, &n, &d, line, m)
+    };
+    let lhs = cross(a, d)?;
+    let rhs = cross(b, c)?;
+    let scaled = alg_scale(&rhs, &factor, line, m)?;
+    let difference = alg_binary(Op::Subtract, &lhs, &scaled, line, m)?;
+    Ok(alg_constant_value(&difference, line, m)?.is_some_and(|x| x.is_zero()))
+}
+
+pub(super) fn relation(
+    a: (&Value, &Value),
+    b: (&Value, &Value),
     prim: Option<&Q>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<(i64, i64, u32)>> {
-    if let Some(gamma) = alg_constant_value(ratio, line, m)? {
-        if gamma.sign_i8() <= 0 {
-            return Ok(None);
+    for triple in proposals(line) {
+        m.pay(1, 0)?;
+        match check_relation(a, b, triple, prim, line, m) {
+            Ok(true) => return Ok(Some(triple)),
+            Err(e @ CertError::BudgetExceeded(_)) => return Err(e),
+            _ => {}
         }
-        if gamma == Q::one() {
-            return Ok(Some((p, 0, q)));
-        }
-        if let Some(r) = prim
-            && let Some(k) = exact_log_int(&gamma, r, m)?
-            && k.unsigned_abs() <= 64
-        {
-            return Ok(Some((p, k, q)));
-        }
-        return Ok(None);
-    }
-    if let Some(r) = prim
-        && let ConstBaseKind::PrimPower(rg, pg, qg) = classify_const_base(ratio, m)?
-        && rg == *r
-        && pg.unsigned_abs() <= 64
-        && let Some(q_new) = q.checked_mul(qg)
-        && let Some(p_new) = p.checked_mul(i64::from(qg))
-        && q_new <= MAX_LOG_MERGE_EXP as u32
-        && p_new.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
-    {
-        return Ok(Some((p_new, pg, q_new)));
-    }
-    if let Some(r) = prim
-        && matches!(ratio, Value::Radical(_))
-        && let Ok(sq) = alg_binary(Op::Multiply, ratio, ratio, line, m)
-        && let Some(gamma_sq) = alg_constant_value(&sq, line, m)?
-        && gamma_sq.sign_i8() > 0
-        && let Some(k_sq) = exact_log_int(&gamma_sq, r, m)?
-        && k_sq.unsigned_abs() <= 64
-        && let Some(q_new) = q.checked_mul(2)
-        && let Some(p_new) = p.checked_mul(2)
-        && q_new <= MAX_LOG_MERGE_EXP as u32
-        && p_new.unsigned_abs() <= MAX_LOG_MERGE_EXP as u64
-    {
-        return Ok(Some((p_new, k_sq, q_new)));
     }
     Ok(None)
-}
-
-fn check_align_ratio(
-    a1: (&Value, &Value),
-    a2: (&Value, &Value),
-    p: i64,
-    q: u32,
-    prim: Option<&Q>,
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<Option<(i64, i64, u32)>> {
-    let p_abs = p.unsigned_abs() as u32;
-    let (Ok(n1q), Ok(d1q), Ok(n2p), Ok(d2p)) = (
-        alg_int_pow(a1.0, q, line, m),
-        alg_int_pow(a1.1, q, line, m),
-        alg_int_pow(a2.0, p_abs, line, m),
-        alg_int_pow(a2.1, p_abs, line, m),
-    ) else {
-        return Ok(None);
-    };
-    let ratio = if p > 0
-        && let Ok(r1) = alg_binary(Op::Divide, &n1q, &n2p, line, m)
-        && let Ok(r2) = alg_binary(Op::Divide, &d2p, &d1q, line, m)
-        && let Ok(prod) = alg_binary(Op::Multiply, &r1, &r2, line, m)
-        && alg_constant_value(&prod, line, m)?.is_some()
-    {
-        prod
-    } else if p < 0
-        && let Ok(r1) = alg_binary(Op::Divide, &n1q, &d2p, line, m)
-        && let Ok(r2) = alg_binary(Op::Divide, &n2p, &d1q, line, m)
-        && let Ok(prod) = alg_binary(Op::Multiply, &r1, &r2, line, m)
-        && alg_constant_value(&prod, line, m)?.is_some()
-    {
-        prod
-    } else {
-        let (Ok(num_side), Ok(den_side)) = (
-            alg_binary(Op::Multiply, &n1q, if p > 0 { &d2p } else { &n2p }, line, m),
-            alg_binary(Op::Multiply, &d1q, if p > 0 { &n2p } else { &d2p }, line, m),
-        ) else {
-            return Ok(None);
-        };
-        let Ok(r) = alg_binary(Op::Divide, &num_side, &den_side, line, m) else {
-            return Ok(None);
-        };
-        r
-    };
-    match_align_gamma(&ratio, p, q, prim, line, m)
 }
 
 fn linear_merge_exponents(a1: &Q, a2: &Q) -> Option<(i64, i64, i64, u64)> {
@@ -151,44 +89,11 @@ impl LogRat {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Option<(i64, i64, u32)>> {
-        let deg1 = plain_deg_diff(a1.0, a1.1);
-        let deg2 = plain_deg_diff(a2.0, a2.1);
-        let tight = [a1.0, a1.1, a2.0, a2.1].into_iter().any(|x| match x {
-            Value::Radical(_) | Value::Log(_) => true,
-            Value::Exp(e) => poly_deg(&e.num) > 2 || poly_deg(&e.den) > 2,
-            _ => false,
-        });
-        let max_exp = if deg1.is_some() && deg2.is_some() {
-            MAX_LOG_ALIGN_EXP
-        } else if tight {
-            1
-        } else {
-            3
-        };
         let prim = match base {
             LogBase::Prim(r) => Some(r),
             _ => None,
         };
-        for q in 1..=max_exp {
-            for p_abs in 1..=max_exp {
-                if p_abs.gcd(q) != 1 {
-                    continue;
-                }
-                for sign in [1i64, -1i64] {
-                    let p = sign * i64::from(p_abs);
-                    if let (Some(d1), Some(d2)) = (deg1, deg2)
-                        && i64::from(q) * d1 != p * d2
-                    {
-                        continue;
-                    }
-                    m.pay(1, 0)?;
-                    if let Some(hit) = check_align_ratio(a1, a2, p, q, prim, line, m)? {
-                        return Ok(Some(hit));
-                    }
-                }
-            }
-        }
-        Ok(None)
+        relation(a1, a2, prim, line, m)
     }
 
     fn align_args(

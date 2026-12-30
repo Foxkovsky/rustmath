@@ -5,20 +5,11 @@ use super::super::exp::alg::{
     is_algebraic, is_log_operand, nest_depth, plain_const_value,
 };
 use super::super::exp::poly::exact_log_int;
-use super::super::{Budget, Cover, Form, Item, Poly, Q, Result};
+use super::super::{Budget, Cover, Item, Poly, Q, Result};
 use super::poly::{MAX_LOG_ALIGN_EXP, MAX_LOG_MERGE_EXP, push_guard};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
 use malachite::base::num::arithmetic::traits::Gcd;
 use math_kernel::op;
-
-fn plain_deg_diff(n: &Item, d: &Item) -> Option<i64> {
-    let (Item::Value(Form::PLAIN, fn_), Item::Value(Form::PLAIN, fd)) = (n, d) else {
-        return None;
-    };
-    let dn = fn_.numerator().degree()? as i64 - fn_.denominator().degree()? as i64;
-    let dd = fd.numerator().degree()? as i64 - fd.denominator().degree()? as i64;
-    Some(dn - dd)
-}
 
 fn match_align_gamma(
     cover: &mut Cover,
@@ -71,7 +62,7 @@ fn match_align_gamma(
     Ok(None)
 }
 
-fn check_align_ratio(
+pub(super) fn check_align_ratio(
     cover: &mut Cover,
     a1: (&Item, &Item),
     a2: (&Item, &Item),
@@ -89,31 +80,22 @@ fn check_align_ratio(
     ) else {
         return Ok(None);
     };
-    let ratio = if p > 0
-        && let Ok(r1) = alg_binary(cover, op::DIV, &n1q, &n2p, b)
-        && let Ok(r2) = alg_binary(cover, op::DIV, &d2p, &d1q, b)
-        && let Ok(prod) = alg_binary(cover, op::MUL, &r1, &r2, b)
-        && alg_constant_value(&prod, b)?.is_some()
+    let (n, d) = if p > 0 { (&n2p, &d2p) } else { (&d2p, &n2p) };
+    let (Ok(left), Ok(right)) = (
+        alg_binary(cover, op::MUL, &n1q, d, b),
+        alg_binary(cover, op::MUL, &d1q, n, b),
+    ) else {
+        return Ok(None);
+    };
+    // Equal factors can cancel by subtraction even when the quotient
+    // needs a new rationalization or an unavailable nonzero guard.
+    if let Ok(diff) = alg_binary(cover, op::SUB, &left, &right, b)
+        && alg_constant_value(&diff, b)?.is_some_and(|x| x.is_zero())
     {
-        prod
-    } else if p < 0
-        && let Ok(r1) = alg_binary(cover, op::DIV, &n1q, &d2p, b)
-        && let Ok(r2) = alg_binary(cover, op::DIV, &n2p, &d1q, b)
-        && let Ok(prod) = alg_binary(cover, op::MUL, &r1, &r2, b)
-        && alg_constant_value(&prod, b)?.is_some()
-    {
-        prod
-    } else {
-        let (Ok(num_side), Ok(den_side)) = (
-            alg_binary(cover, op::MUL, &n1q, if p > 0 { &d2p } else { &n2p }, b),
-            alg_binary(cover, op::MUL, &d1q, if p > 0 { &n2p } else { &d2p }, b),
-        ) else {
-            return Ok(None);
-        };
-        let Ok(r) = alg_binary(cover, op::DIV, &num_side, &den_side, b) else {
-            return Ok(None);
-        };
-        r
+        return Ok(Some((p, 0, q)));
+    }
+    let Ok(ratio) = alg_binary(cover, op::DIV, &left, &right, b) else {
+        return Ok(None);
     };
     match_align_gamma(cover, &ratio, p, q, prim, b)
 }
@@ -142,14 +124,14 @@ impl LogRat {
         a2: (&Item, &Item),
         b: &mut Budget,
     ) -> Result<Option<(i64, i64, u32)>> {
-        let deg1 = plain_deg_diff(a1.0, a1.1);
-        let deg2 = plain_deg_diff(a2.0, a2.1);
+        let degrees =
+            super::align_base::arg_height(a2, b)?.zip(super::align_base::arg_height(a1, b)?);
         let tight = [a1.0, a1.1, a2.0, a2.1].into_iter().any(|x| match x {
             Item::Quadratic(_) | Item::Log(_) => true,
             Item::Exp(e) => e.num.degree().unwrap_or(0) > 2 || e.den.degree().unwrap_or(0) > 2,
             _ => false,
         });
-        let max_exp = if deg1.is_some() && deg2.is_some() {
+        let max_exp = if degrees.is_some() {
             MAX_LOG_ALIGN_EXP
         } else if tight {
             1
@@ -160,23 +142,11 @@ impl LogRat {
             LogBase::Prim(r) => Some(r),
             _ => None,
         };
-        for q in 1..=max_exp {
-            for p_abs in 1..=max_exp {
-                if p_abs.gcd(q) != 1 {
-                    continue;
-                }
-                for sign in [1i64, -1i64] {
-                    let p = sign * i64::from(p_abs);
-                    if let (Some(d1), Some(d2)) = (deg1, deg2)
-                        && i64::from(q) * d1 != p * d2
-                    {
-                        continue;
-                    }
-                    b.work(1)?;
-                    if let Some(hit) = check_align_ratio(cover, a1, a2, p, q, prim, b)? {
-                        return Ok(Some(hit));
-                    }
-                }
+        for (p, q) in super::align_base::candidates(degrees, max_exp) {
+            b.work(1)?;
+            if let Some(hit) = check_align_ratio(cover, a1, a2, p, q, prim, b)? {
+                cover.power_relation(hit, b)?;
+                return Ok(Some(hit));
             }
         }
         Ok(None)

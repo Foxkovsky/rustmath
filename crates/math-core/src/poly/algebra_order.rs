@@ -83,6 +83,7 @@ pub(crate) fn propose(request: &Request) -> Option<Witness> {
         })
         .collect();
     Some(Witness {
+        power_relations: axis.power_relations,
         quadratics: axis
             .quadratics
             .into_iter()

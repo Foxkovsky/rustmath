@@ -162,6 +162,7 @@ use their own version number. The optional `witness.power_images` array
 is omitted when empty. A proof that needs a projection must supply it.
 The optional `witness.levels` array supplies [root coordinates](#checked-root-coordinates).
 The optional `witness.scales` array supplies [exponent multipliers](#affine-relations-between-exponents).
+The optional `witness.power_relations` array supplies [relations between powers](#relations-between-powers).
 The optional `witness.quadratics` array supplies [quadratic constants](#quadratic-constants).
 Reissue proofs that relied on implicit levels, multipliers, base alignment
 or extraction of quadratic constants in exponential and logarithmic reductions.
@@ -423,6 +424,37 @@ powers on the same algebraic cover and retains the original signs
 and domains. The rule does not require approximate logarithms or a
 numerical tolerance. A general sum of logarithms may still require
 another rule.
+
+### Relations between powers
+
+For logarithm arguments `A = a/b` and `B = c/d` the producer can
+suggest an integer triple `[p,k,q]` for `A^q = r^k B^p`. The optional
+list has at most 16 entries in strictly increasing lexicographic
+order. It requires `1 ≤ |p|, q ≤ 16` and `|k| ≤ 64`. Omit the
+implicit identity `[1,0,1]`. A nonzero shift requires the actual
+primitive rational base `r` of the logarithmic coordinate.
+
+For negative `p` first exchange `c` and `d`. Replay then checks
+that `a^q d^|p| − r^k b^q c^|p|` is identically zero. This yields
+`log_r A = (p log_r B + k)/q` on the common positive domain.
+For example `A = 1/(2x²)` and `B = 2x³` give `[−2,−1,3]` at
+`r = 2`. Converting the result to base 4 halves the constant shift.
+The sign and domain checks on the original arguments, bases and
+divisors still apply. In particular squaring does not justify
+`ln(x²) = 2 ln x` at negative `x`.
+
+Unshifted pairs can also propose powers for positive bases. In
+`log_B A` the checker can instead compute `A^q/B^p` and independently
+establish a constant multiplier. For a comparison with a variable
+power, replay reduces `p/q` only after checking the identity.
+An extra hint never establishes a relation by itself.
+
+For a nonconstant reduced rational function `F` write
+`h(F) = max(deg numerator, deg denominator)`. Raising it to a
+nonzero integer power `n` multiplies this quantity by `|n|`.
+Thus `q h(A) = |p| h(B)`. The producer uses this equality even for
+equal numerator and denominator degrees. The checker has no
+dependency on this search.
 
 ### Guarded polynomial fractions
 

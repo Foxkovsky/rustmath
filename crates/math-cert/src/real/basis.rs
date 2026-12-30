@@ -20,6 +20,7 @@ pub(super) struct Line {
     images: Images,
     levels: Vec<Q>,
     scales: Vec<Q>,
+    power_relations: Vec<(i64, i64, u32)>,
     quadratics: Vec<Candidate>,
 }
 
@@ -42,6 +43,26 @@ fn count_factor(rest: &mut P, factor: &[Q], m: &mut Meter<'_>) -> Result<usize> 
     }
     *rest = other;
     root_count(factor, Interval::Real, m)
+}
+
+// Read bounded hints once, before any conversion or exponentiation.
+fn checked_relations(
+    relations: &[(i64, i64, u32)],
+    m: &mut Meter<'_>,
+) -> Result<Vec<(i64, i64, u32)>> {
+    if relations.len() > 16
+        || !relations.is_sorted_by(|a, b| a < b)
+        || relations.iter().any(|&(p, k, q)| {
+            !(1..=16).contains(&p.unsigned_abs())
+                || !(1..=16).contains(&q)
+                || k.unsigned_abs() > 64
+                || (p, k, q) == (1, 0, 1)
+        })
+    {
+        return Err(CertError::NonCanonicalWitness);
+    }
+    m.pay(relations.len(), size_of_val(relations))?;
+    Ok(relations.to_vec())
 }
 
 impl Line {
@@ -144,6 +165,7 @@ impl Line {
             images: Images::check(&witness.power_images, m)?,
             levels: super::expression::coordinates(&witness.levels, 256, m)?,
             scales: super::expression::coordinates(&witness.scales, 16, m)?,
+            power_relations: checked_relations(&witness.power_relations, m)?,
             quadratics: Candidate::read(&witness.quadratics, m)?,
         })
     }
@@ -160,6 +182,9 @@ impl Line {
 
 pub(super) trait SignDomain {
     fn levels(&self) -> &[Q] {
+        &[]
+    }
+    fn power_relations(&self) -> &[(i64, i64, u32)] {
         &[]
     }
     fn quadratics(&self) -> &[Candidate] {
@@ -188,6 +213,9 @@ pub(super) trait SignDomain {
 impl SignDomain for Line {
     fn levels(&self) -> &[Q] {
         &self.levels
+    }
+    fn power_relations(&self) -> &[(i64, i64, u32)] {
+        &self.power_relations
     }
     fn quadratics(&self) -> &[Candidate] {
         &self.quadratics

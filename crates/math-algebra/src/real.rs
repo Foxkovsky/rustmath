@@ -53,6 +53,8 @@ pub struct QuadraticHint {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Partition {
+    /// Suggested (p,k,q) for relations between logarithm arguments or bases.
+    pub power_relations: Vec<(i64, i64, u32)>,
     pub quadratics: Vec<QuadraticHint>,
     pub power_images: Vec<PowerImage>,
     /// Distinct proposed root levels and labels of open gaps between consecutive powers.
@@ -111,6 +113,7 @@ impl Partition {
             power_images: Vec::new(),
             levels: Vec::new(),
             scales: Vec::new(),
+            power_relations: Vec::new(),
             quadratics: Vec::new(),
         })
     }

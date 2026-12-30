@@ -7,48 +7,17 @@ use super::super::exp::alg::{
 };
 use super::super::exp::factored::Factored;
 use super::super::{Budget, Cover, Form, Item, Poly, Q, Result};
-use super::align_base::{POWER_PAIRS, alg_quotient, check_power_pair, match_power_pair};
+use super::align_base::{alg_quotient, match_power_pair, power_pairs};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
 use math_kernel::op;
 
-/// Extended power-pair matcher for `VarExp` algebraic RHS comparisons (`rhs^q == base^p`).
-pub(in crate::lower) fn match_varexp_power_pair(
-    cover: &mut Cover,
-    base: &Item,
-    rhs: &Item,
-    b: &mut Budget,
-) -> Result<Option<(i64, u32)>> {
-    if let Some(hit) = match_power_pair(cover, base, rhs, b)? {
-        return Ok(Some(hit));
-    }
-    let small_plain = matches!(
-        base,
-        Item::Value(Form::PLAIN, f)
-            if f.numerator().degree().unwrap_or(0) <= 2
-                && f.denominator().degree().unwrap_or(0) <= 2
-    );
-    if !small_plain {
-        return Ok(None);
-    }
-    for p_abs in 5..=16i64 {
-        for p in [p_abs, -p_abs] {
-            if check_power_pair(cover, base, rhs, p, 1, b)? {
-                return Ok(Some((p, 1)));
-            }
-        }
-    }
-    Ok(None)
-}
-
-/// Reduces `log_{base}(arg)` when `arg^q / base^p` is `1`, a primitive power `r^{pg/qg}`,
-/// or when `base` cleanly divides polynomial `arg`.
 pub(super) fn try_reduce_var_base_log(
     cover: &mut Cover,
     arg: &Item,
     base_item: &Item,
     b: &mut Budget,
 ) -> Result<Option<Item>> {
-    for (p, q) in POWER_PAIRS {
+    for (p, q) in power_pairs(base_item, arg) {
         let p_abs = p.unsigned_abs() as u32;
         let (Ok(aq), Ok(bp)) = (
             alg_int_pow(cover, arg, q, b),
@@ -64,6 +33,7 @@ pub(super) fn try_reduce_var_base_log(
             continue;
         };
         if alg_constant_value(&ratio, b)?.is_some_and(|c| c.is_one()) {
+            cover.power_relation((p, 0, q), b)?;
             let val = const_alg(Q::ratio(p, i64::from(q))?);
             return Ok(Some(cover.require(&val, &[arg, base_item], b)?));
         }
@@ -74,6 +44,7 @@ pub(super) fn try_reduce_var_base_log(
             && let Some(slope_n) = p.checked_mul(i64::from(qg))
             && let Some(den_n) = i64::from(q).checked_mul(i64::from(qg))
         {
+            cover.power_relation((p, 0, q), b)?;
             return Ok(Some(Item::Log(Box::new(super::Log::Rat(
                 LogRat {
                     base: LogBase::Prim(r),

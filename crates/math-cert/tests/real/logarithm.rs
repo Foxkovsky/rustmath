@@ -265,7 +265,10 @@ fn log_base_align_fails_closed_on_missing_hole() -> Result {
     assert_eq!(
         signs(&run(
             &q,
-            &with_levels(&["1"], &["0", "2", "-1", "-2", "1"], &["-1", "0", "1", "2"])
+            &with_relation(
+                with_levels(&["1"], &["0", "2", "-1", "-2", "1"], &["-1", "0", "1", "2"]),
+                (2, 0, 1)
+            )
         )?),
         [
             Undefined, Undefined, Undefined, Undefined, False, Undefined, False, True, False
@@ -275,7 +278,10 @@ fn log_base_align_fails_closed_on_missing_hole() -> Result {
     assert_eq!(
         run(
             &q,
-            &with_levels(&["1"], &["0", "-2", "-1", "1"], &["-1", "0", "2"])
+            &with_relation(
+                with_levels(&["1"], &["0", "-2", "-1", "1"], &["-1", "0", "2"]),
+                (2, 0, 1)
+            )
         ),
         Err(CertError::CompletenessUnproved)
     );
@@ -304,9 +310,12 @@ fn varexp_power_log_collapse_fails_closed_on_missing_base_cut() -> Result {
     assert_eq!(
         signs(&run(
             &q,
-            &witness(
-                &["24", "-26", "-15", "25", "-9", "1"],
-                &["-1", "1", "2", "3", "4"],
+            &with_relation(
+                witness(
+                    &["24", "-26", "-15", "25", "-9", "1"],
+                    &["-1", "1", "2", "3", "4"],
+                ),
+                (1, 0, 2)
             )
         )?),
         [
@@ -318,14 +327,20 @@ fn varexp_power_log_collapse_fails_closed_on_missing_base_cut() -> Result {
     assert_eq!(
         run(
             &q,
-            &witness(&["-12", "7", "11", "-7", "1"], &["-1", "1", "3", "4"])
+            &with_relation(
+                witness(&["-12", "7", "11", "-7", "1"], &["-1", "1", "3", "4"]),
+                (1, 0, 2)
+            )
         ),
         Err(CertError::CompletenessUnproved)
     );
     assert_eq!(
         run(
             &q,
-            &witness(&["-8", "6", "7", "-6", "1"], &["-1", "1", "2", "4"])
+            &with_relation(
+                witness(&["-8", "6", "7", "-6", "1"], &["-1", "1", "2", "4"]),
+                (1, 0, 2)
+            )
         ),
         Err(CertError::CompletenessUnproved)
     );

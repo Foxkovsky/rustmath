@@ -220,6 +220,7 @@ pub(crate) fn witness(partition: Partition, b: &mut Budget) -> Result<Witness> {
         .collect::<Result<_>>()?;
     let quadratics = quadratic_hints(partition.quadratics, b)?;
     Ok(Witness {
+        power_relations: partition.power_relations,
         quadratics,
         levels: coefficients(&partition.levels, b)?,
         scales: coefficients(&partition.scales, b)?,

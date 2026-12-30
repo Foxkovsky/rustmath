@@ -3,72 +3,28 @@
 //! variable-base logs, and logarithm chain-rule products.
 use super::super::super::arithmetic::P;
 use super::super::exp::alg::{
-    alg_binary, alg_constant_value, const_alg, copy_alg, intersect_valid, is_same_value,
+    alg_binary, alg_constant_value, const_alg, copy_alg, intersect_valid,
 };
 use super::super::exp::poly::poly_deg;
 use super::super::{Meter, Op, Q, Result, SignDomain, Value};
 use super::poly::{MAX_LOG_DEG, poly_bits_ok, push_guard, reduced_rat};
-use super::rat::{
-    ConstBaseKind, LogBase, LogRat, alg_int_pow, base_valid_mask, classify_const_base,
-};
+use super::rat::{ConstBaseKind, LogBase, LogRat, base_valid_mask, classify_const_base};
 use malachite_base::num::arithmetic::traits::Gcd;
 
-pub(super) const POWER_PAIRS: [(i64, u32); 14] = [
-    (1, 1),
-    (1, 2),
-    (2, 1),
-    (-1, 1),
-    (-2, 1),
-    (-1, 2),
-    (3, 1),
-    (1, 3),
-    (-3, 1),
-    (-1, 3),
-    (4, 1),
-    (1, 4),
-    (-4, 1),
-    (-1, 4),
-];
-
-pub(super) fn check_power_pair(
-    x: &Value,
-    y: &Value,
-    p: i64,
-    q: u32,
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<bool> {
-    if p == 1 && q == 1 && is_same_value(x, y, line, m)? {
-        return Ok(true);
-    }
-    let p_abs = p.unsigned_abs() as u32;
-    let (Ok(yq), Ok(xp)) = (alg_int_pow(y, q, line, m), alg_int_pow(x, p_abs, line, m)) else {
-        return Ok(false);
-    };
-    let ratio = if p > 0 {
-        alg_binary(Op::Divide, &yq, &xp, line, m)
-    } else {
-        alg_binary(Op::Multiply, &yq, &xp, line, m)
-    };
-    Ok(ratio
-        .ok()
-        .and_then(|r| alg_constant_value(&r, line, m).ok().flatten())
-        .is_some_and(|c| c == Q::one()))
-}
-
-/// Checks whether `y^q == x^p` (on positive domains) for a small coprime `(p, q)`.
-pub(super) fn match_power_pair(
+pub(in crate::real::expression) fn match_power_pair(
     x: &Value,
     y: &Value,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<(i64, u32)>> {
-    for (p, q) in POWER_PAIRS {
-        if check_power_pair(x, y, p, q, line, m)? {
-            return Ok(Some((p, q)));
-        }
-    }
-    Ok(None)
+    let one = const_alg(Q::one(), line);
+    Ok(
+        super::combine::relation((y, &one), (x, &one), None, line, m)?.map(|(p, _, q)| {
+            // Squaring a radical relation can leave a common divisor.
+            let g = (p.unsigned_abs() as u32).gcd(q);
+            (p / i64::from(g), q / g)
+        }),
+    )
 }
 
 pub(super) fn alg_quotient(

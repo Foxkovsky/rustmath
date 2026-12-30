@@ -7,7 +7,6 @@ use malachite_base::num::arithmetic::traits::Gcd;
 
 pub(super) const MAX_LOG_DEG: usize = 12;
 pub(super) const MAX_LOG_MERGE_EXP: i64 = 16;
-pub(super) const MAX_LOG_ALIGN_EXP: u32 = 8;
 pub(super) const MAX_LOG_GUARDS: usize = 32;
 
 /// Builds a canonical reduced rational from `(num, den)` (`den != 0`).

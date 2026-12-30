@@ -107,6 +107,7 @@ fn finish(
     partition.power_images = set.power_images.into_values().collect();
     partition.levels = set.levels.into_iter().collect();
     partition.scales = set.scales.into_iter().collect();
+    partition.power_relations = set.power_relations.into_iter().collect();
     partition.quadratics = set.quadratics.into_iter().collect();
     Ok(partition)
 }

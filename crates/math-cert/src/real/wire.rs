@@ -64,6 +64,9 @@ pub struct Witness {
     /// Candidates for affine slopes and ratios of powers of a common quadratic base.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scales: Vec<String>,
+    /// (p,k,q) proposes A^q = r^k B^p. Identity is implicit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub power_relations: Vec<(i64, i64, u32)>,
     /// Proposed quadratic coefficients or positive bases, ordered by value tuple.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub quadratics: Vec<QuadraticHint>,

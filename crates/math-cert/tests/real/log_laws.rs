@@ -124,6 +124,7 @@ fn decreasing_surd_base_needs_the_entire_norm_cut() -> Result {
         levels: vec!["-1".into()],
         scales: vec![],
         quadratics: vec![base],
+        power_relations: vec![],
         power_images: vec![],
         basis: vec!["0".into(), "-2".into(), "9".into(), "-6".into(), "1".into()],
         points: vec![

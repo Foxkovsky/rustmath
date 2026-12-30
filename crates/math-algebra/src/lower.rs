@@ -45,6 +45,7 @@ struct Cover {
     polys: BTreeSet<Poly>,
     levels: BTreeSet<Q>,
     scales: BTreeSet<Q>,
+    power_relations: BTreeSet<(i64, i64, u32)>,
     quadratics: BTreeSet<crate::QuadraticHint>,
     power_images: BTreeMap<(u32, Poly), crate::PowerImage>,
     // A nonnegativity condition cannot be stored as a nonzero guard in
@@ -53,6 +54,18 @@ struct Cover {
 }
 
 impl Cover {
+    fn power_relation(&mut self, triple: (i64, i64, u32), b: &mut Budget) -> Result<()> {
+        if triple != (1, 0, 1) && !self.power_relations.contains(&triple) {
+            b.work(1)?;
+            if self.power_relations.len() >= 16 {
+                return Err(Error::Unsupported("too many distinct power relations"));
+            }
+            b.reserve(std::mem::size_of_val(&triple))?;
+            self.power_relations.insert(triple);
+        }
+        Ok(())
+    }
+
     fn scale(&mut self, q: Q, b: &mut Budget) -> Result<()> {
         b.work(1)?;
         if !self.scales.contains(&q) {

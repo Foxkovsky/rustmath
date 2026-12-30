@@ -16,13 +16,12 @@ mod quotient;
 mod rat;
 mod reduce_var;
 
+pub(in crate::lower) use align_base::match_power_pair as match_varexp_power_pair;
 use prod::LogProd;
 pub(in crate::lower) use quotient::try_log_quotient_sum;
 use rat::{ConstBaseKind, classify_const_base};
 pub(in crate::lower) use rat::{LogBase, LogRat};
-pub(in crate::lower) use reduce_var::{
-    match_varexp_power_pair, try_var_log_base_swap, try_var_log_collapse,
-};
+pub(in crate::lower) use reduce_var::{try_var_log_base_swap, try_var_log_collapse};
 
 fn const_log_rat(item: &Item, b: &mut Budget) -> Result<Option<Q>> {
     if let Item::Log(log) = item

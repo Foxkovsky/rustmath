@@ -43,6 +43,13 @@ requires at most one logarithmic factor on each side with a rational
 relative coefficient. Unrelated bases with unrelated arguments and
 general transcendental levels remain open.
 
+[Power relations](CERTIFICATES.md#relations-between-powers) can align
+variable bases, including `log_(x³)(x⁵) + log_(x⁵)(x³) = 34/15`
+on `(0,1) ∪ (1,∞)`. The candidate powers are bounded by 16 and
+the primitive-base shift by 64. Products and powers must still fit
+the algebraic degree and coefficient budgets. Equalities confined
+to isolated points need not follow from a rational function identity.
+
 For [polynomials of a logarithm or an exponential](CERTIFICATES.md#checked-root-coordinates)
 the level rule needs every relevant root in the supported coordinates.
 For example `(2+√2)^x = 2+√2` now has the single solution `1`. The
