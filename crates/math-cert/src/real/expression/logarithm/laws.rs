@@ -4,9 +4,9 @@ use super::super::super::arithmetic::constant;
 use super::super::exp::alg::{
     alg_binary, alg_constant_value, alg_scale, const_alg, copy_alg, intersect_valid,
 };
+use super::super::exp::field::{BaseExtract, extract_base, extract_const_in_field};
 use super::super::exp::poly::{primitive_base, rat_pow_checked};
 use super::super::exp::surd_base::QuadBase;
-use super::super::exp::surd_extract::{BaseExtract, extract_base, extract_const_in_field};
 use super::super::{CertError, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value};
 use super::align_base::{alg_quotient, apply_reciprocal_subst, match_power_pair};
 use super::poly::reduced_rat;
@@ -27,7 +27,7 @@ fn surd_exact_log(
     if alg_constant_value(v, line, m)?.is_some_and(|c| c == Q::one()) {
         return Ok(Some(0));
     }
-    let Some((a, b, d)) = extract_const_in_field(v, m)? else {
+    let Some((a, b, d)) = extract_const_in_field(v, line, m)? else {
         return Ok(None);
     };
     if d != qb.d {
@@ -43,23 +43,14 @@ fn surd_exact_log(
 
 fn read_surd_quad_base(
     arg: &Value,
-    raw_qb: QuadBase,
-    p_ext: i64,
-    q_ext: u32,
+    qb: QuadBase,
+    pb: i64,
+    qb_den: u32,
     valid: Vec<bool>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Value>> {
     let bits = m.bits();
-    let Some((qb, mult)) = raw_qb.canonicalize(bits)? else {
-        return Ok(None);
-    };
-    let Some(raw_p) = p_ext.checked_mul(mult).filter(|&p| p != 0) else {
-        return Ok(None);
-    };
-    let g = raw_p.unsigned_abs().gcd(u64::from(q_ext));
-    let pb = raw_p / i64::try_from(g).unwrap_or(1);
-    let qb_den = q_ext / u32::try_from(g).unwrap_or(1);
     if let Some(k) = surd_exact_log(&qb, arg, line, m)? {
         let n = k
             .checked_mul(i64::from(qb_den))
@@ -89,7 +80,7 @@ pub(super) fn read_surd_base(
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<Value>> {
-    let Some(ext) = extract_base(base_val, m)? else {
+    let Some(ext) = extract_base(base_val, line, m)? else {
         return Ok(None);
     };
     match ext {

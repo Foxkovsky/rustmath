@@ -9,6 +9,7 @@ mod combine;
 pub(super) mod factored;
 pub(super) mod factored_add;
 mod family;
+pub(super) mod field;
 pub(super) mod lin_combo;
 mod lin_factor;
 pub(super) mod lin_lift;
@@ -17,7 +18,7 @@ pub(super) mod poly;
 pub(super) mod surd;
 pub(super) mod surd_base;
 mod surd_eval;
-pub(super) mod surd_extract;
+pub(in crate::real) use field::Candidate;
 pub(super) mod varexp;
 
 use super::fraction;

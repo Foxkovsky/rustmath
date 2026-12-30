@@ -8,12 +8,12 @@ use super::alg::{
     affine_relation, alg_binary, alg_defined_mask, alg_scale, copy_alg, intersect_valid,
     is_exp_operand, plain_const_with_mask, strict_const,
 };
+use super::field::{BaseExtract, extract_base};
 use super::poly::{
     MAX_ALIGN_SCALE, MAX_EXP_DEG, normalize_power, push_guard, rat_poly_int_power, subst_monomial,
     unit_monomial,
 };
 use super::surd_base::{QuadBase, reduced_q};
-use super::surd_extract::{BaseExtract, extract_base};
 use super::{Exp, Factored};
 
 use malachite_base::num::arithmetic::traits::Gcd;
@@ -64,7 +64,7 @@ impl SurdExp {
         if !is_exp_operand(exponent) {
             return Ok(None);
         }
-        let Some(ext) = extract_base(base, m)? else {
+        let Some(ext) = extract_base(base, line, m)? else {
             return Ok(None);
         };
         let bits = m.bits();
@@ -74,11 +74,8 @@ impl SurdExp {
                 let scaled = alg_scale(exponent, &frac, line, m)?;
                 Ok(Some(Exp::from_const_base(&r, &scaled, line, m)?))
             }
-            BaseExtract::Surd(raw_base, s_num, s_den) => {
-                let Some((canon_base, mult)) = raw_base.canonicalize(bits)? else {
-                    return Ok(None);
-                };
-                let scale_q = reduced_q(s_num * mult, i64::from(s_den), bits)?;
+            BaseExtract::Surd(canon_base, s_num, s_den) => {
+                let scale_q = reduced_q(s_num, i64::from(s_den), bits)?;
                 let scaled = if scale_q == Q::one() {
                     copy_alg(exponent, m)?
                 } else {

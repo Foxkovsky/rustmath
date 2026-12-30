@@ -39,11 +39,14 @@ fn witness(basis: &[&str], roots: &[&str]) -> Witness {
     Witness {
         levels: vec![],
         scales: vec![],
+        quadratics: vec![],
         power_images: vec![],
         basis: basis.iter().map(|s| s.to_string()).collect(),
         points: roots.iter().map(|s| rational(s)).collect(),
     }
 }
+#[path = "real/quadratics.rs"]
+mod quadratics;
 fn with_scales(scales: &[&str], mut w: Witness) -> Witness {
     w.scales = scales.iter().map(|s| s.to_string()).collect();
     w

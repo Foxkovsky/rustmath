@@ -108,6 +108,14 @@ of solutions.
   Search alone gives no verdict. Free parameters, sums of unrelated
   cube roots and variable exponents generally need other methods.
 
+- [Quadratic constants](CERTIFICATES.md#quadratic-constants) used as bases
+  and coefficients require bounded proposals from the producer. This
+  route verifies constant rational functions of a square root and
+  constant radical towers on the entire checked line. It cannot replace
+  an expression with a hole by a total constant. Distinct presentations
+  of the same quadratic field can require a different proposal. Failure
+  to find a representation leaves that reduction unavailable.
+
 - [Finite plane projection](ALGEBRA.md#finite-projection-of-plane-systems)
   handles any number of rational polynomial rows with a finite set of
   first coordinates over the complex numbers. Each specialized gcd can

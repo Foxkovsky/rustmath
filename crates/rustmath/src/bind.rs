@@ -218,11 +218,37 @@ pub(crate) fn witness(partition: Partition, b: &mut Budget) -> Result<Witness> {
             })
         })
         .collect::<Result<_>>()?;
+    let quadratics = quadratic_hints(partition.quadratics, b)?;
     Ok(Witness {
+        quadratics,
         levels: coefficients(&partition.levels, b)?,
         scales: coefficients(&partition.scales, b)?,
         basis,
         points,
         power_images,
     })
+}
+
+fn quadratic_hints(
+    values: Vec<math_algebra::QuadraticHint>,
+    b: &mut Budget,
+) -> Result<Vec<real::QuadraticHint>> {
+    b.reserve(
+        values
+            .len()
+            .saturating_mul(size_of::<real::QuadraticHint>()),
+    )?;
+    values
+        .into_iter()
+        .map(|q| {
+            b.work(2)?;
+            b.reserve(q.a.bits().saturating_add(q.b.bits()))?;
+            Ok(real::QuadraticHint {
+                a: q.a.to_string(),
+                b: q.b.to_string(),
+                d: q.d,
+                power: q.power,
+            })
+        })
+        .collect()
 }

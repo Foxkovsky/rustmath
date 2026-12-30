@@ -14,11 +14,16 @@ const MAX_SURD_LOG_POW: i64 = 6;
 const MAX_SURD_LOG_DEN: u32 = 4;
 const MAX_COB_POW: usize = 4;
 
-fn surd_exact_log(qb: &QuadBase, item: &Item, b: &mut Budget) -> Result<Option<i64>> {
+fn surd_exact_log(
+    cover: &mut Cover,
+    qb: &QuadBase,
+    item: &Item,
+    b: &mut Budget,
+) -> Result<Option<i64>> {
     if alg_constant_value(item, b)?.is_some_and(|c| c.is_one()) {
         return Ok(Some(0));
     }
-    let Some((a, sb, d)) = extract_const_in_field(item, b)? else {
+    let Some((a, sb, d)) = extract_const_in_field(cover, item, b)? else {
         return Ok(None);
     };
     if d != qb.d {
@@ -36,21 +41,12 @@ fn read_surd_quad_base(
     cover: &mut Cover,
     arg: &Item,
     base_item: &Item,
-    raw_qb: QuadBase,
-    p_ext: i64,
-    q_ext: u32,
+    qb: QuadBase,
+    pb: i64,
+    qb_den: u32,
     b: &mut Budget,
 ) -> Result<Option<Item>> {
-    let Some((qb, mult)) = raw_qb.canonicalize(b)? else {
-        return Ok(None);
-    };
-    let Some(raw_p) = p_ext.checked_mul(mult).filter(|&p| p != 0) else {
-        return Ok(None);
-    };
-    let g = raw_p.unsigned_abs().gcd(u64::from(q_ext));
-    let pb = raw_p / i64::try_from(g).unwrap_or(1);
-    let qb_den = q_ext / u32::try_from(g).unwrap_or(1);
-    if let Some(k) = surd_exact_log(&qb, arg, b)? {
+    if let Some(k) = surd_exact_log(cover, &qb, arg, b)? {
         let n = k
             .checked_mul(i64::from(qb_den))
             .ok_or(Error::Unsupported("surd log constant overflow"))?;
@@ -73,7 +69,7 @@ pub(super) fn read_surd_base(
     base_item: &Item,
     b: &mut Budget,
 ) -> Result<Option<Item>> {
-    let Some(ext) = extract_base(base_item, b)? else {
+    let Some(ext) = extract_base(cover, base_item, b)? else {
         return Ok(None);
     };
     match ext {
@@ -116,7 +112,7 @@ pub(super) fn try_collapse_surd_merge(
     let Some(arg) = alg_quotient(cover, &lr.arg_num, &lr.arg_den, b)? else {
         return Ok(lr);
     };
-    let Some(k) = surd_exact_log(qb, &arg, b)? else {
+    let Some(k) = surd_exact_log(cover, qb, &arg, b)? else {
         return Ok(lr);
     };
     let val = c0.add(&a1.mul(&Q::from(k), b)?, b)?;

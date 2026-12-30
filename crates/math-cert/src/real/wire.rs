@@ -64,6 +64,21 @@ pub struct Witness {
     /// Candidate slopes for affine relations between exponents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scales: Vec<String>,
+    /// Proposed quadratic coefficients or positive bases, ordered by value tuple.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quadratics: Vec<QuadraticHint>,
+}
+
+/// With no power this proposes a + b sqrt(d). With (p,q) it proposes
+/// a positive base whose q-th power equals (a + b sqrt(d))^p.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuadraticHint {
+    pub a: String,
+    pub b: String,
+    pub d: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<(i64, u32)>,
 }
 
 /// A proposed projection S(t) | M(t^index) and cuts in the t coordinate.

@@ -1,8 +1,9 @@
 //! Constant quadratic surd extraction from `Item` (`Value(Form)` / `Quadratic`)
 //! in `math-algebra`, including two-radical sums and denestable nested square roots.
 use super::super::same_base::SameBase;
-use super::super::{Budget, Form, Item, Q, Result};
+use super::super::{Budget, Cover, Form, Item, Q, Result};
 use super::surd_base::{QuadBase, q_sign, square_free_radicand};
+use crate::{Error, QuadraticHint};
 
 pub(in crate::lower) enum BaseExtract {
     Surd(QuadBase, i64, u32),
@@ -210,10 +211,7 @@ fn extract_same_base_in_field(sb: &SameBase, b: &mut Budget) -> Result<Option<(Q
     Ok((!qb.is_zero()).then_some((qa, qb, d)))
 }
 
-pub(in crate::lower) fn extract_const_in_field(
-    item: &Item,
-    b: &mut Budget,
-) -> Result<Option<(Q, Q, i64)>> {
+fn field_value(item: &Item, b: &mut Budget) -> Result<Option<(Q, Q, i64)>> {
     match item {
         Item::Value(form, f) => extract_value_in_field(*form, f, b),
         Item::SameBase(sb) => extract_same_base_in_field(sb, b),
@@ -349,8 +347,8 @@ fn extract_nested_base(
     Ok(Some(BaseExtract::Surd(cand, 1, 2)))
 }
 
-pub(in crate::lower) fn extract_base(item: &Item, b: &mut Budget) -> Result<Option<BaseExtract>> {
-    if let Some((a, qb, d)) = extract_const_in_field(item, b)? {
+fn discover_base(item: &Item, b: &mut Budget) -> Result<Option<BaseExtract>> {
+    if let Some((a, qb, d)) = field_value(item, b)? {
         if QuadBase::sign_q(&a, &qb, d, b)? <= 0 {
             return Ok(None);
         }
@@ -390,4 +388,66 @@ pub(in crate::lower) fn extract_base(item: &Item, b: &mut Budget) -> Result<Opti
         return Ok(Some(hit));
     }
     extract_nested_base(&parts, &c0, d0, b)
+}
+
+fn propose(
+    cover: &mut Cover,
+    a: &Q,
+    c: &Q,
+    d: i64,
+    power: Option<(i64, u32)>,
+    b: &mut Budget,
+) -> Result<()> {
+    b.work(1)?;
+    b.reserve(size_of::<QuadraticHint>() + a.bits() + c.bits())?;
+    cover.quadratics.insert(QuadraticHint {
+        a: a.clone(),
+        b: c.clone(),
+        d,
+        power,
+    });
+    if cover.quadratics.len() > 32 {
+        return Err(Error::Unsupported("quadratic evidence limit"));
+    }
+    Ok(())
+}
+
+pub(in crate::lower) fn extract_const_in_field(
+    cover: &mut Cover,
+    item: &Item,
+    b: &mut Budget,
+) -> Result<Option<(Q, Q, i64)>> {
+    let value = field_value(item, b)?;
+    if let Some((a, c, d)) = &value {
+        propose(cover, a, c, *d, None, b)?;
+    }
+    Ok(value)
+}
+
+pub(in crate::lower) fn extract_base(
+    cover: &mut Cover,
+    item: &Item,
+    b: &mut Budget,
+) -> Result<Option<BaseExtract>> {
+    let Some(found) = discover_base(item, b)? else {
+        return Ok(None);
+    };
+    Ok(Some(match found {
+        BaseExtract::RatRoot(r, q) => {
+            propose(cover, &r, &Q::zero(), 1, Some((1, q)), b)?;
+            BaseExtract::RatRoot(r, q)
+        }
+        BaseExtract::Surd(raw, p, mut q) => {
+            let Some((base, mult)) = raw.canonicalize(b)? else {
+                return Ok(None);
+            };
+            let mut p = p * mult;
+            while q % 2 == 0 && p % 2 == 0 {
+                p /= 2;
+                q /= 2;
+            }
+            propose(cover, &base.a, &base.b, base.d, Some((p, q)), b)?;
+            BaseExtract::Surd(base, p, q)
+        }
+    }))
 }

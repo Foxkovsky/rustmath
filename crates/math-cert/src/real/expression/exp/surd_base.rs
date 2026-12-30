@@ -7,41 +7,13 @@ pub(super) fn reduced_q(num: i64, den: i64, bits: u64) -> Result<Q> {
     Q::from_pair(num / g, den / g, bits)
 }
 
-const MAX_SURD_RADICAND: i64 = 10_000;
 const MAX_ALIGN_P: i64 = 4;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::real) struct QuadBase {
     pub(in crate::real::expression) a: Q,
     pub(in crate::real::expression) b: Q,
     pub(in crate::real::expression) d: i64,
-}
-
-pub(super) fn square_free_radicand(r: &Q, bits: u64) -> Result<Option<(Q, i64)>> {
-    if r.sign_i8() <= 0 {
-        return Ok(None);
-    }
-    let Ok((num, den)) = r.exponent() else {
-        return Ok(None);
-    };
-    let Some(prod) = num.checked_mul(i64::from(den)) else {
-        return Ok(None);
-    };
-    if prod <= 0 || prod > 1_000_000 {
-        return Ok(None);
-    }
-    let (mut sq, mut rem, mut f) = (1i64, prod, 2i64);
-    while f * f <= rem {
-        while rem % (f * f) == 0 {
-            rem /= f * f;
-            sq *= f;
-        }
-        f += if f == 2 { 1 } else { 2 };
-    }
-    if rem > MAX_SURD_RADICAND {
-        return Ok(None);
-    }
-    Ok(Some((reduced_q(sq, i64::from(den), bits)?, rem)))
 }
 
 impl QuadBase {
@@ -109,79 +81,14 @@ impl QuadBase {
         if k == 0 {
             return Ok((Q::one(), Q::zero()));
         }
+        m.pay(1, 32)?;
         let base = if k < 0 { self.inv(bits)? } else { self.clone() };
-        let mut acc = (Q::one(), Q::zero());
-        for _ in 0..k.unsigned_abs() {
+        let mut acc = (base.a.clone(), base.b.clone());
+        for _ in 1..k.unsigned_abs() {
             m.pay(4, 32)?;
             acc = Self::mul_elem((&acc.0, &acc.1), (&base.a, &base.b), self.d, bits)?;
         }
         Ok(acc)
-    }
-
-    pub(super) fn try_sqrt(&self, bits: u64) -> Result<Option<Self>> {
-        let dq = Q::from_pair(self.d, 1, bits)?;
-        let norm = self.a.checked_mul(&self.a, bits)?.checked_sub(
-            &self.b.checked_mul(&self.b, bits)?.checked_mul(&dq, bits)?,
-            bits,
-        )?;
-        if norm.sign_i8() <= 0 {
-            return Ok(None);
-        }
-        let Some(r) = norm.root_magnitude(2) else {
-            return Ok(None);
-        };
-        let half = Q::from_pair(1, 2, bits)?;
-        let two = Q::from_pair(2, 1, bits)?;
-        for cand_u2 in [
-            self.a.checked_add(&r, bits)?.checked_mul(&half, bits)?,
-            self.a.checked_sub(&r, bits)?.checked_mul(&half, bits)?,
-        ] {
-            if cand_u2.sign_i8() <= 0 {
-                continue;
-            }
-            let Some(u) = cand_u2.root_magnitude(2) else {
-                continue;
-            };
-            let v = self.b.checked_div(&u.checked_mul(&two, bits)?, bits)?;
-            let (sa, sb) = Self::mul_elem((&u, &v), (&u, &v), self.d, bits)?;
-            if sa == self.a && sb == self.b && Self::sign_q(&u, &v, self.d, bits)? > 0 {
-                return Ok(Some(Self {
-                    a: u,
-                    b: v,
-                    d: self.d,
-                }));
-            }
-        }
-        Ok(None)
-    }
-
-    /// Canonicalizes positive quadratic surd `B` to primitive `B_0 > 1` with `B = B_0^{exp_mult}`
-    /// (inverting when `0 < B < 1` and taking exact square roots in `Q(sqrt(d))` up to twice).
-    pub(in crate::real::expression) fn canonicalize(
-        self,
-        bits: u64,
-    ) -> Result<Option<(Self, i64)>> {
-        if self.d <= 1
-            || self.a.is_zero()
-            || self.b.is_zero()
-            || Self::sign_q(&self.a, &self.b, self.d, bits)? <= 0
-        {
-            return Ok(None);
-        }
-        let a_m1 = self.a.checked_sub(&Q::one(), bits)?;
-        let (mut base, mut mult) = match Self::sign_q(&a_m1, &self.b, self.d, bits)? {
-            1 => (self, 1i64),
-            -1 => (self.inv(bits)?, -1i64),
-            _ => return Ok(None),
-        };
-        for _ in 0..2 {
-            let Some(root) = base.try_sqrt(bits)? else {
-                break;
-            };
-            base = root;
-            mult *= 2;
-        }
-        Ok(Some((base, mult)))
     }
 
     fn try_bezout_23(b1: &Self, b2: &Self, m: &mut Meter<'_>) -> Result<Option<Self>> {

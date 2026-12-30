@@ -5,6 +5,26 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Checking proposed quadratic constants
+
+Against `8c3d1422`, removing field discovery and denesting from replay
+reduced `math-cert/src` from 19,485 to 19,140 lines. The dependency
+closure stayed at 23 packages. The producer grew from 17,477 to
+17,552 lines. All 1,108 certified answers in the fixed set of 7,941
+kept their statements, conclusions and full cell reports. Eleven proofs
+added the new field. Their combined size grew from 21,392 to 22,314
+bytes. Total proof size across the 1,108 grew by 0.04%.
+
+Two targeted runs with seeds 301230 and 301231 each checked 720
+equations and inequalities before and after the change. The reference
+uses exact powers of `n + √(n² ± 1)` and its reciprocal, comparisons
+by sign and squared magnitude, and explicit holes. Both runs retained
+720 certificates. All 2,580 and 2,600 cells respectively agreed with
+the reference. On these inputs proof data grew by about 6% and metered
+work by about 16%. Total replay time per run rose from approximately
+84–85 ms to 104–105 ms on the measurement host. These observations
+include the extra algebraic identities and are workload dependent.
+
 ## Quadratic logarithmic coordinates in the trace solver
 
 Relative to `e2f38a9c`, replacing two square patterns with product

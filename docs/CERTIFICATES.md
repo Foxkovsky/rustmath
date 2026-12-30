@@ -162,7 +162,9 @@ use their own version number. The optional `witness.power_images` array
 is omitted when empty. A proof that needs a projection must supply it.
 The optional `witness.levels` array supplies [root coordinates](#checked-root-coordinates).
 The optional `witness.scales` array supplies [exponent multipliers](#affine-relations-between-exponents).
-Reissue proofs that used implicit nonzero levels or exponent multipliers.
+The optional `witness.quadratics` array supplies [quadratic constants](#quadratic-constants).
+Reissue proofs that relied on implicit levels, multipliers or extraction of
+quadratic constants in exponential and logarithmic reductions.
 
 For `derivative` the checker first reconstructs an unreduced rational
 pair `P,Q` and its original exclusions. It computes the polynomials
@@ -296,6 +298,37 @@ signs and selects the branches from the input. It can reject a cover
 for missing a sign change even when no solution endpoint was omitted.
 Arithmetic currently admits up to six generators per combined expression
 and is subject to the same resource limits as other real claims.
+
+### Quadratic constants
+
+The producer selects the field, extracts square factors and attempts to
+denest radicals. A candidate is a tuple `(a,b,d,power)` with canonical
+rational `a,b`. At most 32 tuples are allowed in strictly increasing
+lexicographic order by those fields, with an absent power sorting first.
+Two different tuples can represent the same number.
+
+With no `power` the candidate is the coefficient `a + b√d` of either
+sign. Require `b ≠ 0` and a nonsquare integer `2 ≤ d ≤ 10000`. This
+makes the coordinates unique for fixed `d` and gives every nonzero
+field element a nonzero norm. With `power = [p,q]` this element is a
+generator greater than one with `a ≠ 0`. The pair `(|p|,q)` is reduced
+and each entry belongs to `{1,2,4}`. A rational square or fourth root
+can also use `d = 1, b = 0, a > 0, a ≠ 1, p = 1` and `q = 2` or `4`.
+
+For each use as a base the checker first proves the original value `v`
+positive everywhere. For coefficients it checks definedness and takes
+`p = q = 1`. In the proposed field compute
+`A + B√d = (a + b√d)^p` exactly. On every open interval and boundary
+the checker proves both
+
+- `sign(v^q − A) = sign(B)`
+- `(v^q − A)^2 = B²d`.
+
+For `B = 0` the first condition already proves equality. Otherwise the
+sign selects the required conjugate. For even `q` positivity selects
+the root. These tests use the original algebraic value and the existing
+sign rules. A failed match supplies no fact about the expression.
+Different radicands can prevent alignment and never prove inequality.
 
 ### Same-base fractional powers
 

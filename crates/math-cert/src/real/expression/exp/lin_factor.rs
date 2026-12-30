@@ -7,10 +7,10 @@ use super::alg::{
 };
 use super::combine::combine_monomial_mul_div;
 use super::factored::Factored;
+use super::field::extract_const_in_field;
 use super::lin_combo::{LinCombo, LinTerm, mask_covers};
 use super::lin_lift::unit_exp_one;
 use super::poly::primitive_base;
-use super::surd_extract::extract_const_in_field;
 use super::{Exp, SurdExp, VarExp};
 use crate::poly_q;
 
@@ -148,7 +148,7 @@ fn expand_quad_surd_term(
     if t.trans.is_some() {
         return Ok(None);
     }
-    let Some((a, b, d)) = extract_const_in_field(&t.alg, m)? else {
+    let Some((a, b, d)) = extract_const_in_field(&t.alg, line, m)? else {
         return Ok(None);
     };
     if b.is_zero() || d <= 1 {

@@ -4,10 +4,10 @@ use super::super::levels;
 use super::super::same_base::poly_deg;
 use super::super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
 use super::alg::{alg_defined_mask, intersect_valid};
+use super::field::extract_const_in_field;
 use super::poly::MAX_EXP_DEG;
 use super::surd::SurdExp;
 use super::surd_base::QuadBase;
-use super::surd_extract::extract_const_in_field;
 use crate::poly_q;
 
 impl SurdExp {
@@ -167,13 +167,13 @@ impl SurdExp {
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
         if let Value::SurdExp(s) = lhs
-            && let Some((ca, cb, d)) = extract_const_in_field(rhs, m)?
+            && let Some((ca, cb, d)) = extract_const_in_field(rhs, line, m)?
             && d == s.base.d
         {
             return s.compare_quad_const(&ca, &cb, 1, line, m);
         }
         if let Value::SurdExp(s) = rhs
-            && let Some((ca, cb, d)) = extract_const_in_field(lhs, m)?
+            && let Some((ca, cb, d)) = extract_const_in_field(lhs, line, m)?
             && d == s.base.d
         {
             return s.compare_quad_const(&ca, &cb, -1, line, m);

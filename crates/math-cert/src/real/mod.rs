@@ -17,8 +17,8 @@ mod wire;
 pub use crate::program::{Limits, Mode, Op, Program, Term};
 use crate::{CertError, program::Meter};
 pub use wire::{
-    Cell, Certificate, Decision, Goal, Location, Order, Point, PowerImage, Report, Request, State,
-    Witness,
+    Cell, Certificate, Decision, Goal, Location, Order, Point, PowerImage, QuadraticHint, Report,
+    Request, State, Witness,
 };
 type Result<T> = std::result::Result<T, CertError>;
 

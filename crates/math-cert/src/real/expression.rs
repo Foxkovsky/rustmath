@@ -3,6 +3,7 @@
 
 mod domain;
 mod exp;
+pub(super) use exp::Candidate;
 mod fraction;
 mod levels;
 mod logarithm;

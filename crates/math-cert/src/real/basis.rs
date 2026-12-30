@@ -4,7 +4,7 @@
 use super::{
     Location, Meter, Point, Result, Witness,
     arithmetic::{Interval, P, polynomial, rational, root_count},
-    expression::Images,
+    expression::{Candidate, Images},
 };
 use crate::{CertError, ExactRat as Q};
 
@@ -20,6 +20,7 @@ pub(super) struct Line {
     images: Images,
     levels: Vec<Q>,
     scales: Vec<Q>,
+    quadratics: Vec<Candidate>,
 }
 
 /// Count a whole divisor once. Box polynomials are only hints for this
@@ -143,6 +144,7 @@ impl Line {
             images: Images::check(&witness.power_images, m)?,
             levels: super::expression::coordinates(&witness.levels, 256, m)?,
             scales: super::expression::coordinates(&witness.scales, 16, m)?,
+            quadratics: Candidate::read(&witness.quadratics, m)?,
         })
     }
 
@@ -158,6 +160,9 @@ impl Line {
 
 pub(super) trait SignDomain {
     fn levels(&self) -> &[Q] {
+        &[]
+    }
+    fn quadratics(&self) -> &[Candidate] {
         &[]
     }
     fn scales(&self) -> &[Q] {
@@ -183,6 +188,9 @@ pub(super) trait SignDomain {
 impl SignDomain for Line {
     fn levels(&self) -> &[Q] {
         &self.levels
+    }
+    fn quadratics(&self) -> &[Candidate] {
+        &self.quadratics
     }
     fn scales(&self) -> &[Q] {
         &self.scales

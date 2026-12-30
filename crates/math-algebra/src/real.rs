@@ -41,8 +41,19 @@ pub struct PowerImage {
     pub separators: Vec<Q>,
 }
 
+/// A proposed value a + b sqrt(d), optionally raised to a rational power
+/// for use as a positive base. The checker verifies each use separately.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub struct QuadraticHint {
+    pub a: Q,
+    pub b: Q,
+    pub d: i64,
+    pub power: Option<(i64, u32)>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Partition {
+    pub quadratics: Vec<QuadraticHint>,
     pub power_images: Vec<PowerImage>,
     /// Distinct proposed preimages of real logarithmic and exponential roots.
     pub levels: Vec<Q>,
@@ -100,6 +111,7 @@ impl Partition {
             power_images: Vec::new(),
             levels: Vec::new(),
             scales: Vec::new(),
+            quadratics: Vec::new(),
         })
     }
 }

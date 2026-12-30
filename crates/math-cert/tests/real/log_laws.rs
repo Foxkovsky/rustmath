@@ -93,7 +93,7 @@ fn non_pole_reciprocal_sum_fails_closed() -> Result {
 }
 
 #[test]
-fn surd_base_decreasing_and_shared_arg_refusal_fail_closed() -> Result {
+fn decreasing_surd_base_needs_the_entire_norm_cut() -> Result {
     use State::{False, True, Undefined};
     // log_{2 - sqrt(3)}(x) >= 1 => (0, 2 - sqrt(3)]; dropping 2 - sqrt(3) fails closed!
     let surd_dec = vec![
@@ -107,15 +107,23 @@ fn surd_base_decreasing_and_shared_arg_refusal_fail_closed() -> Result {
         apply(Op::GreaterEqual, &[6, 3]),
     ];
     let q_surd = query(Goal::Solve, vec![program(surd_dec)]);
+    let base = super::quadratics::quadratic("2", "1", 3, Some((-1, 1)));
     // Missing root 2 - sqrt(3) MUST fail closed!
     assert_eq!(
-        run(&q_surd, &with_levels(&["-1"], &["0", "1"], &["0"])),
+        run(
+            &q_surd,
+            &Witness {
+                quadratics: vec![base.clone()],
+                ..with_levels(&["-1"], &["0", "1"], &["0"])
+            }
+        ),
         Err(CertError::CompletenessUnproved)
     );
     // Exact basis x*(x-2)*(x^2 - 4x + 1) = x^4 - 6x^3 + 9x^2 - 2x: roots 0, 2-sqrt(3), 2, 2+sqrt(3).
     let w_surd = Witness {
         levels: vec!["-1".into()],
         scales: vec![],
+        quadratics: vec![base],
         power_images: vec![],
         basis: vec!["0".into(), "-2".into(), "9".into(), "-6".into(), "1".into()],
         points: vec![
@@ -131,6 +139,11 @@ fn surd_base_decreasing_and_shared_arg_refusal_fail_closed() -> Result {
             Undefined, Undefined, True, True, False, False, False, False, False
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn shared_arguments_do_not_justify_deleting_a_constant() {
     // log_2(x) + log_3(x) = 1 MUST refuse (non-zero constant + exact=false guard)!
     let bad_shared = vec![
         x(),
@@ -153,7 +166,6 @@ fn surd_base_decreasing_and_shared_arg_refusal_fail_closed() -> Result {
         run(&q, &witness(&["0", "-1", "1"], &["0", "1"])),
         Err(CertError::SumSignUnproved)
     );
-    Ok(())
 }
 
 #[test]

@@ -125,11 +125,15 @@ pub(super) fn try_factor_rank1(
     )?))))
 }
 
-fn expand_quad_surd_term(t: &LinTerm, b: &mut Budget) -> Result<Option<Vec<Exp>>> {
+fn expand_quad_surd_term(
+    cover: &mut Cover,
+    t: &LinTerm,
+    b: &mut Budget,
+) -> Result<Option<Vec<Exp>>> {
     if t.trans.is_some() {
         return Ok(None);
     }
-    let Some((a, qb, d)) = extract_const_in_field(&t.alg, b)? else {
+    let Some((a, qb, d)) = extract_const_in_field(cover, &t.alg, b)? else {
         return Ok(None);
     };
     if qb.is_zero() || d <= 1 {
@@ -152,7 +156,11 @@ fn expand_quad_surd_term(t: &LinTerm, b: &mut Budget) -> Result<Option<Vec<Exp>>
     Ok(Some(out))
 }
 
-fn expand_to_four_monomials(combo: &LinCombo, b: &mut Budget) -> Result<Option<Vec<Exp>>> {
+fn expand_to_four_monomials(
+    cover: &mut Cover,
+    combo: &LinCombo,
+    b: &mut Budget,
+) -> Result<Option<Vec<Exp>>> {
     if combo.terms.len() > 4 || combo.terms.len() < 3 {
         return Ok(None);
     }
@@ -170,7 +178,7 @@ fn expand_to_four_monomials(combo: &LinCombo, b: &mut Budget) -> Result<Option<V
             let prev_c = e.num.coefficient(0);
             e.num = Poly::constant(prev_c.mul(&c, b)?);
             monos.push(e);
-        } else if let Some(mut parts) = expand_quad_surd_term(t, b)? {
+        } else if let Some(mut parts) = expand_quad_surd_term(cover, t, b)? {
             monos.append(&mut parts);
         } else {
             return Ok(None);
@@ -202,7 +210,7 @@ pub(super) fn try_factor_four_term(
     combo: &LinCombo,
     b: &mut Budget,
 ) -> Result<Option<Item>> {
-    let Some(monos) = expand_to_four_monomials(combo, b)? else {
+    let Some(monos) = expand_to_four_monomials(cover, combo, b)? else {
         return Ok(None);
     };
     let p0 = monos

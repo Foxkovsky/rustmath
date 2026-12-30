@@ -131,6 +131,9 @@ impl SignDomain for TransDomain<'_> {
     fn levels(&self) -> &[Q] {
         self.line.levels()
     }
+    fn quadratics(&self) -> &[super::Candidate] {
+        self.line.quadratics()
+    }
     fn scales(&self) -> &[Q] {
         self.line.scales()
     }

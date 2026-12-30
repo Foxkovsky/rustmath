@@ -83,7 +83,7 @@ impl SurdExp {
         if !is_exp_operand(exponent) {
             return Ok(None);
         }
-        let Some(ext) = extract_base(base, b)? else {
+        let Some(ext) = extract_base(cover, base, b)? else {
             return Ok(None);
         };
         match ext {
@@ -91,11 +91,8 @@ impl SurdExp {
                 let scaled = alg_scale(cover, exponent, &Q::ratio(1, i64::from(root_den))?, b)?;
                 Ok(Some(Exp::from_const_base(cover, &r, &scaled, b)?))
             }
-            BaseExtract::Surd(raw_base, s_num, s_den) => {
-                let Some((canon_base, mult)) = raw_base.canonicalize(b)? else {
-                    return Ok(None);
-                };
-                let scale_q = Q::ratio(s_num * mult, i64::from(s_den))?;
+            BaseExtract::Surd(canon_base, s_num, s_den) => {
+                let scale_q = Q::ratio(s_num, i64::from(s_den))?;
                 let scaled = if scale_q.is_one() {
                     copy_alg(exponent, b)?
                 } else {
@@ -446,13 +443,13 @@ impl SurdExp {
         b: &mut Budget,
     ) -> Result<()> {
         if let Item::SurdExp(s) = lhs
-            && let Some((ca, cb, d)) = extract_const_in_field(rhs, b)?
+            && let Some((ca, cb, d)) = extract_const_in_field(cover, rhs, b)?
             && d == s.base.d
         {
             return s.compare_quad_const(cover, &ca, &cb, b);
         }
         if let Item::SurdExp(s) = rhs
-            && let Some((ca, cb, d)) = extract_const_in_field(lhs, b)?
+            && let Some((ca, cb, d)) = extract_const_in_field(cover, lhs, b)?
             && d == s.base.d
         {
             return s.compare_quad_const(cover, &ca, &cb, b);

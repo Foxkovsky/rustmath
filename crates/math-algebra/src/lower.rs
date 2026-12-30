@@ -45,6 +45,7 @@ struct Cover {
     polys: BTreeSet<Poly>,
     levels: BTreeSet<Q>,
     scales: BTreeSet<Q>,
+    quadratics: BTreeSet<crate::QuadraticHint>,
     power_images: BTreeMap<(u32, Poly), crate::PowerImage>,
     // A nonnegativity condition cannot be stored as a nonzero guard in
     // a rational function. Cell replay can represent it independently.

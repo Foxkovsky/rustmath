@@ -83,6 +83,16 @@ pub(crate) fn propose(request: &Request) -> Option<Witness> {
         })
         .collect();
     Some(Witness {
+        quadratics: axis
+            .quadratics
+            .into_iter()
+            .map(|q| math_cert::real::QuadraticHint {
+                a: q.a.to_string(),
+                b: q.b.to_string(),
+                d: q.d,
+                power: q.power,
+            })
+            .collect(),
         levels: axis.levels.iter().map(ToString::to_string).collect(),
         scales: axis.scales.iter().map(ToString::to_string).collect(),
         power_images,
