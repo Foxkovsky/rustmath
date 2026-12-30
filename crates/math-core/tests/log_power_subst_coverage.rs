@@ -171,3 +171,112 @@ fn log_power_reduction_does_not_mirror_one_sided_domains_or_opposite_signs() {
         assert_proved_roots(input, &["{1}"], true);
     }
 }
+
+#[test]
+fn positive_products_reduce_to_quadratics_in_the_logarithm() {
+    for source in [
+        "{x^(2*log({x},{2}))=4}",
+        "{4=2*x^log({x},{2})}",
+        "{x^log({x},{0.5})=0.5}",
+        "{x^log({x},{2})+2^((log({x},{2}))^2+1)=6}",
+        "{root2({x^(4*log({x},{2}))})=4}",
+        "{4=2^((log({x},{2}))^2)*x^log({x},{2})}",
+        "{x^(2*log({x},{0.5}))=0.25}",
+        "{x^(4*log({2*x},{4})-2)=4}",
+        "{2*x^(2*log({x},{2}))+2^(2*(log({x},{2}))^2)=12}",
+    ] {
+        assert_proved_roots(source, &["{0.5}", "{2}"], true);
+    }
+}
+
+#[test]
+fn logarithmic_lifts_preserve_root_multiplicity() {
+    for source in [
+        "{x^(log({x},{2})-2)=0.5}",
+        "{(x^log({2*x},{4}))^2=0.5*x^3}",
+        "{(log({x},{2}))^2-2*log({x},{2})=-1}",
+    ] {
+        let mut sol =
+            solve(&parse_p(source), &Opts::new()).unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        assert!(verify(&sol).passed(), "{source}");
+        let Answer::RootSet {
+            roots,
+            completeness: Completeness::Complete,
+        } = &mut sol.answer
+        else {
+            panic!("{source}: {:?}", sol.answer);
+        };
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].expr, Expr::int(2), "{source}");
+        assert_eq!(roots[0].multiplicity, 2, "{source}");
+        roots[0].multiplicity = 1;
+        assert!(
+            !verify(&sol).passed(),
+            "accepted a simple root for {source}"
+        );
+    }
+}
+
+#[test]
+fn irrational_logarithmic_coordinates_require_both_branches() {
+    let source = "{x^(2*log({x},{2}))=8}";
+    let mut sol = solve(&parse_p(source), &Opts::new()).expect("real power preimages");
+    assert_eq!(sol.confidence, Confidence::Proved);
+    assert!(verify(&sol).passed());
+    let Answer::RootSet {
+        roots,
+        completeness: Completeness::Complete,
+    } = &mut sol.answer
+    else {
+        panic!("{source}: {:?}", sol.answer);
+    };
+    assert_eq!(roots.len(), 2);
+    let mut signs = Vec::new();
+    for root in &*roots {
+        let Expr::Pow(base, t) = &root.expr else {
+            panic!("{root:?}")
+        };
+        assert_eq!(**base, Expr::int(2));
+        let exponent = QuadSurd::try_from_expr(t).unwrap().unwrap();
+        let square = exponent.checked_mul(&exponent).unwrap();
+        assert_eq!(
+            Some(square),
+            QuadSurd::try_from_expr(&parse_p("{1.5}")).unwrap()
+        );
+        signs.push(exponent.sign_real().unwrap());
+        assert_eq!(root.multiplicity, 1);
+    }
+    assert_ne!(signs[0], signs[1]);
+    roots[1] = roots[0].clone();
+    assert!(!verify(&sol).passed(), "accepted a duplicate");
+    let Answer::RootSet { roots, .. } = &mut sol.answer else {
+        panic!("lost the root set");
+    };
+    roots.pop();
+    assert!(!verify(&sol).passed(), "accepted an omission");
+}
+
+#[test]
+fn an_empty_log_coordinate_requires_a_root_count() {
+    let mut sol =
+        solve(&parse_p("{x^(2*log({x},{2}))=0.5}"), &Opts::new()).expect("empty real set");
+    assert_eq!(sol.confidence, Confidence::Proved);
+    assert!(verify(&sol).passed());
+    assert!(matches!(sol.answer, Answer::NoSolution { .. }));
+    sol.problem = parse_p("{x^(2*log({x},{2}))=1}");
+    assert!(!verify(&sol).passed());
+}
+
+#[test]
+fn a_positive_domain_must_follow_from_the_original_log_argument() {
+    // A positive fractional power on the right contributes a linear term.
+    assert_proved_roots("{x^log({x},{4})=4*root2({x^3})}", &["{0.5}", "{16}"], true);
+    // The vanished summand still rules out x < 0.
+    assert_proved_roots("{x^2+0*log({x},{2})=1}", &["{1}"], true);
+    // At x=1 both sides match after erasing an undefined zero power.
+    let input = parse_p("{(log({x},{2}))^0*x^log({x},{2})=x}");
+    if let Ok(sol) = solve(&input, &Opts::new()) {
+        assert!(verify(&sol).passed());
+        assert_eq!(sol.answer.as_finite_real_roots(), Some(vec![Expr::int(2)]));
+    }
+}

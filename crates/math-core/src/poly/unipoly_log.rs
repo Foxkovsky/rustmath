@@ -17,8 +17,14 @@ fn integer(v: &Rat) -> Option<i32> {
         .ok()
         .filter(|v| (-16..=16).contains(v))
 }
-fn exponent(base: &Rat, v: &Rat) -> Option<i32> {
-    (-16..=16).find(|&n| base.checked_pow(n).ok().as_ref() == Some(v))
+fn exponent(base: &Rat, value: &Rat) -> Option<Rat> {
+    if value.is_one() {
+        return Some(Rat::zero());
+    }
+    if value == base {
+        return Some(Rat::one());
+    }
+    crate::canon::eval::exact_log(base, value).ok()?
 }
 
 fn nested(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
@@ -104,12 +110,8 @@ fn replace(e: &Expr, x: &SymbolId, base: &Rat) -> Option<P> {
         }
         let m = exponent(base, &p.coeff(1))?;
         let n = exponent(base, &b)?;
-        let scale = Rat::from_i64(n.into()).checked_recip().ok()?;
-        return P::from_coeffs(vec![
-            Rat::from_i64(m.into()).checked_mul(&scale).ok()?,
-            scale,
-        ])
-        .ok();
+        let scale = n.checked_recip().ok()?;
+        return P::from_coeffs(vec![m.checked_mul(&scale).ok()?, scale]).ok();
     }
     match e {
         Expr::Add(v) => v
@@ -132,68 +134,68 @@ fn first_base(e: &Expr) -> Option<Rat> {
     match e {
         Expr::Add(v) | Expr::Mul(v) => v.iter().find_map(first_base),
         Expr::Pow(a, k) => first_base(a).or_else(|| first_base(k)),
+        _ => first_base(root(e)?.1),
+    }
+}
+
+// On x > 0 a product is c b^P(t), c > 0, t = log_b(x). Keep the
+// coefficient outside until taking a power or comparing the two sides.
+// Only replace() admits a logarithm, and it requires argument b^m x.
+// Thus a log in the original input forces exactly this half-line.
+fn product(e: &Expr, x: &SymbolId, b: &Rat) -> Option<(Rat, P)> {
+    let level = |a| {
+        let (c, p) = product(a, x, b)?;
+        p.checked_add(&P::constant(exponent(b, &c)?)).ok()
+    };
+    if let Some(c) = rational(e) {
+        return c.is_positive().then_some((c, P::zero()));
+    }
+    if let Some((n, a)) = root(e) {
+        let scale = Rat::from_i64(n.into()).checked_recip().ok()?;
+        return Some((Rat::one(), level(a)?.checked_scale(&scale).ok()?));
+    }
+    match e {
+        Expr::Symbol(v) if v == x => Some((Rat::one(), P::from_expr(e, x).ok()??)),
+        Expr::Pow(a, k) => Some((Rat::one(), level(a)?.checked_mul(&replace(k, x, b)?).ok()?)),
+        Expr::Mul(items) => items
+            .iter()
+            .try_fold((Rat::one(), P::zero()), |(c, p), item| {
+                let (d, q) = product(item, x, b)?;
+                Some((c.checked_mul(&d).ok()?, p.checked_add(&q).ok()?))
+            }),
+        Expr::Add(items) => {
+            let (first, rest) = items.split_first()?;
+            let (mut c, p) = product(first, x, b)?;
+            for item in rest {
+                let (d, q) = product(item, x, b)?;
+                let shift = q.checked_sub(&p).ok()?;
+                if shift.degree().is_some_and(|n| n > 0) {
+                    return None;
+                }
+                let factor = b.checked_pow(integer(&shift.coeff(0))?).ok()?;
+                c = c.checked_add(&d.checked_mul(&factor).ok()?).ok()?;
+            }
+            Some((c, p))
+        }
         _ => None,
     }
 }
 
-fn exponential(l: &Expr, r: &Expr, x: &SymbolId, base: &Rat) -> Option<P> {
-    let var = Expr::Symbol(x.clone());
-    let is_square = |term: &Expr| -> Option<bool> {
-        let Expr::Pow(a, e) = term else { return None };
-        if **a == var {
-            return Some(log(e)? == (&var, base.clone()));
-        }
-        let Expr::Pow(t, k) = e.as_ref() else {
-            return None;
-        };
-        Some(rational(a)? == *base && **k == Expr::int(2) && log(t)? == (&var, base.clone()))
-    };
-    if let Expr::Add(items) = l
-        && items.len() >= 2
-        && items.iter().all(|v| is_square(v) == Some(true))
-    {
-        let target = rational(r)?
-            .checked_div(&Rat::from_i64(items.len() as i64))
-            .ok()?;
-        let n = exponent(base, &target)?;
-        return P::from_coeffs(vec![Rat::from_i64(-i64::from(n)), Rat::zero(), Rat::one()]).ok();
-    }
-    if !is_square(l)? {
-        return None;
-    }
-    let Expr::Mul(v) = r else { return None };
-    let [scalar, rad] = v.as_slice() else {
-        return None;
-    };
-    let (n, arg) = root(rad)?;
-    let Expr::Pow(a, p) = arg else { return None };
-    if **a != var {
-        return None;
-    }
-    let k = integer(&rational(p)?)?;
-    let m = exponent(base, &rational(scalar)?)?;
-    let slope = Rat::from_i64(k.into())
-        .checked_div(&Rat::from_i64(n.into()))
-        .ok()?;
-    P::from_coeffs(vec![
-        Rat::from_i64(-i64::from(m)),
-        slope.neg_val(),
-        Rat::one(),
-    ])
-    .ok()
+fn exponential(l: &Expr, r: &Expr, x: &SymbolId, b: &Rat) -> Option<P> {
+    let (c, p) = product(l, x, b)?;
+    let (d, q) = product(r, x, b)?;
+    let shift = exponent(b, &d.checked_div(&c).ok()?)?;
+    p.checked_sub(&q)
+        .ok()?
+        .checked_sub(&P::constant(shift))
+        .ok()
 }
 
 pub(super) fn parse(l: &Expr, r: &Expr, x: &SymbolId) -> Option<Shape> {
     if let Some(shape) = variable(l, r, x).or_else(|| nested(l, r, x)) {
         return Some(shape);
     }
-    let base = first_base(l).or_else(|| {
-        if let Expr::Pow(_, k) = l {
-            first_base(k)
-        } else {
-            None
-        }
-    })?;
+    let base = first_base(l)?;
     let p = exponential(l, r, x, &base).or_else(|| {
         replace(l, x, &base)?
             .checked_sub(&replace(r, x, &base)?)

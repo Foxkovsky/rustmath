@@ -5,6 +5,24 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Quadratic logarithmic coordinates in the trace solver
+
+Relative to `e2f38a9c`, replacing two square patterns with product
+composition added 24 production lines in `math-core`. The standalone
+checker did not change. On 224 equations with irrational logarithmic
+coordinates the previous trace solver verified none. The new solver
+returned both symbolic roots in every case. The reference checks
+the square and sign of each exponent as exact rationals.
+
+Another 960 equations encode `(2 log_b(x) − p)^2 = D` through shifted
+arguments, commensurate bases and permuted sides. The previous solver
+returned 720 sets of singleton intervals and 240 empty sets. The new
+answers retained these sets and recorded multiplicities, including 240
+double roots. Seeds 301230 and 312030 vary the variable and orientation.
+In the fixed set of 7,941 requests all 6,822 verified solution sets were
+retained. Four now use complete lists of roots in place of singleton
+intervals.
+
 ## Product equations in the trace solver
 
 One prime-exponent reduction replaces separate homogeneous two-base

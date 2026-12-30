@@ -134,7 +134,7 @@ pub(super) fn proof(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> 
             && ctx.active_domain.base_set == BaseSet::Real
             && p.problem == Expr::rel(RelOp::Eq, c.poly.to_expr(t), Expr::int(0))
             && domain_check::intrinsic_only(&p.domain, &p.problem)
-            && ((matches!(c.shape, S::FracPower { .. })
+            && ((matches!(c.shape, S::FracPower { .. } | S::Log { .. })
                 && matches!(
                     p.answer,
                     Answer::NoSolution {
@@ -210,11 +210,16 @@ fn log_preimage(p: &P, b: &Rat, t: &Q) -> Option<Expr> {
     if p.degree()? != 1 || !b.is_positive() || b.is_one() {
         return None;
     }
-    if t.b().is_zero() && t.a().is_integer() {
+    if t.b().is_zero()
+        && let Some(q @ 1..=16) = t.a().denom().to_i64()
+        && let Some(root) = b.exact_nth_root(q as u32)
+    {
         let n = i32::try_from(t.a().numer().to_i64()?)
             .ok()
             .filter(|n| (-32..=32).contains(n))?;
-        let line = p.checked_sub(&P::constant(b.checked_pow(n).ok()?)).ok()?;
+        let line = p
+            .checked_sub(&P::constant(root.checked_pow(n).ok()?))
+            .ok()?;
         return Some(interval_scan::roots_of(&line)?.pop()?.to_expr());
     }
     if !p.coeff(0).is_zero() || !p.coeff(1).is_one() {
@@ -305,8 +310,7 @@ pub(super) fn empty(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> 
         );
     }
     let c = certificate(ctx, &step.before)?;
-    let fractional = matches!(c.shape, S::FracPower { .. });
-    if !fractional && !matches!(&c.shape,S::Log{excluded,..} if !excluded.is_empty()) {
+    if !matches!(c.shape, S::FracPower { .. } | S::Log { .. }) {
         return None;
     }
     Some(
@@ -314,9 +318,7 @@ pub(super) fn empty(ctx: &VerificationContext<'_>, step: &Step) -> Option<bool> 
             && step.before == step.after
             && domain(ctx, &step.before)
             && sets(ctx, &c).is_some_and(|(kept, rejected)| {
-                kept.is_empty()
-                    && (fractional || !rejected.is_empty())
-                    && step.args.iter().eq(rejected.iter())
+                kept.is_empty() && step.args.iter().eq(rejected.iter())
             }),
     )
 }
@@ -354,6 +356,18 @@ pub(super) fn filter(
     let Some((mut keep, mut reject)) = sets(ctx, &cert) else {
         return Some(failure);
     };
+    let multiplicity = if matches!(cert.shape, S::Log { .. }) && cert.poly.degree() == Some(2) {
+        let Ok(common) = cert
+            .poly
+            .derivative()
+            .and_then(|d| cert.poly.checked_gcd(&d))
+        else {
+            return Some(failure);
+        };
+        if common.degree() == Some(1) { 2 } else { 1 }
+    } else {
+        1
+    };
     let valid = ctx.active_domain.base_set == BaseSet::Real
         && domain(ctx, &step.before)
         && step.before == step.after
@@ -362,7 +376,7 @@ pub(super) fn filter(
         && discarded.len() == reject.len()
         && roots
             .iter()
-            .all(|r| r.multiplicity == 1 && keep.remove(&r.expr))
+            .all(|r| r.multiplicity == multiplicity && keep.remove(&r.expr))
         && discarded.iter().all(|v| reject.remove(v));
     Some(if valid { None } else { failure })
 }

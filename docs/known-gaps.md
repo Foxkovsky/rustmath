@@ -243,6 +243,21 @@ linear factors by substitution and exact division, and retains unresolved
 cofactors. This is a separate algorithm from version 2 independent replay
 in `math-cert`. A successful old trace keeps the `Verified` designation.
 
+For a quadratic equation in `t = log_b(x)`, the trace solver can
+collect positive products `c b^P(t)`, including real powers of positive
+products and sums whose exponents differ by small integers. At least
+one original logarithm must force `x > 0`. The argument must reduce to
+`b^m x` and its base to `b^n`, with exact rational `m,n` and `n ≠ 0`.
+The search for a rational logarithm uses roots through degree 16 and
+integer powers through 64. This coordinate uses at most 96 input nodes
+and depth 18. Unsupported domains and higher degrees need a separate
+route. For two products the reduced polynomial is
+`P−Q−log_b(d/c)`. The exponential and the inverse logarithm have
+nonzero derivatives, so the lift retains each root's multiplicity.
+The trace solver and verifier share the coordinate grammar. The
+verifier checks the reduced roots by counting and verifies the
+multiplicities and the entire inverse image. This is trace evidence.
+
 In real equations with products of positive rational powers, the trace
 solver collects like products and compares the exponents of each prime.
 If they are rational multiples of one nonzero reference function `f`,

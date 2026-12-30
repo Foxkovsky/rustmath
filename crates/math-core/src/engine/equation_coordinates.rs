@@ -68,11 +68,14 @@ fn reduction(shape: &S, x: &SymbolId) -> Option<(P, Expr)> {
 }
 
 fn logarithmic(base: &Rat, argument: &P, t: &Q) -> Option<Expr> {
-    if t.b().is_zero() && t.a().is_integer() {
+    if t.b().is_zero()
+        && let Some(n) = t.a().denom().to_i64().filter(|n| (1..=16).contains(n))
+        && let Some(root) = base.exact_nth_root(n as u32)
+    {
         let k = i32::try_from(t.a().numer().to_i64()?)
             .ok()
             .filter(|n| (-32..=32).contains(n))?;
-        let x = base
+        let x = root
             .checked_pow(k)
             .ok()?
             .checked_sub(&argument.coeff(0))
@@ -184,20 +187,26 @@ fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
     }
     let mut keep = BTreeSet::new();
     let mut reject = BTreeSet::new();
-    for t in ineq_roots::roots_of(p).ok()? {
-        for (x, ok) in back(shape, &t)? {
+    // Logarithms of affine arguments and positive exponentials have
+    // nonvanishing derivatives. Each lift retains its polynomial multiplicity.
+    for t in super::m2_sign_chart::poly_points(p, false).ok()? {
+        for (x, ok) in back(shape, &t.value)? {
             if ok {
-                keep.insert(x);
+                keep.insert((
+                    x,
+                    if matches!(shape, S::Log { .. }) {
+                        t.multiplicity
+                    } else {
+                        1
+                    },
+                ));
             } else {
                 reject.insert(x);
             }
         }
     }
     if keep.is_empty() {
-        if matches!(shape, S::FracPower { .. })
-            || (matches!(shape, S::Log { excluded, .. } if !excluded.is_empty())
-                && !reject.is_empty())
-        {
+        if matches!(shape, S::FracPower { .. } | S::Log { .. }) {
             return Some((
                 Answer::NoSolution {
                     base_set: crate::ast::BaseSet::Real,
@@ -207,12 +216,11 @@ fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
         }
         return None;
     }
-    let discarded = reject.difference(&keep).cloned().collect();
     let roots = keep
         .into_iter()
-        .map(|expr| Root {
-            expr,
-            multiplicity: 1,
+        .map(|(expr, multiplicity)| {
+            reject.remove(&expr);
+            Root { expr, multiplicity }
         })
         .collect();
     Some((
@@ -220,7 +228,7 @@ fn candidates(shape: &S, p: &P) -> Option<(Answer, Vec<Expr>)> {
             roots,
             completeness: Completeness::Complete,
         },
-        discarded,
+        reject.into_iter().collect(),
     ))
 }
 // t^3 - 3a t^2 - b = 0, with a,b positive: t=a+u+v and uv=a².
