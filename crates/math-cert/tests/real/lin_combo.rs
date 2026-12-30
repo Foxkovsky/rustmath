@@ -182,3 +182,37 @@ fn lin_combo_even_multiplicity_cancelled_hole_fails_closed() -> Result {
     );
     Ok(())
 }
+
+#[test]
+fn translation_rejects_one_sided_dominance() -> Result {
+    let claim = |a: &str, b: &str| {
+        let terms = vec![
+            x(),
+            n("2"),
+            n("3"),
+            n("5"),
+            n(a),
+            n("10"),
+            n(b),
+            n("0"),
+            apply(Op::Power, &[1, 0]),
+            apply(Op::Power, &[2, 0]),
+            apply(Op::Power, &[3, 0]),
+            apply(Op::Multiply, &[4, 8]),
+            apply(Op::Multiply, &[5, 9]),
+            apply(Op::Multiply, &[6, 10]),
+            apply(Op::Subtract, &[11, 12]),
+            apply(Op::Add, &[14, 13]),
+            apply(Op::Equal, &[15, 7]),
+        ];
+        query(Goal::Solve, vec![program(terms)])
+    };
+    let w = with_scales(&["1"], with_levels(&["1"], &["0", "-1", "1"], &["0", "1"]));
+    assert_eq!(signs(&run(&claim("15", "6"), &w)?), [State::False; 5]);
+    // At 1, (30,-30,5) has nonnegative prefixes but the sum is
+    // negative at 2. (2,-30,30) passes in reverse but fails at 0.
+    for q in [claim("15", "1"), claim("1", "6")] {
+        assert_eq!(run(&q, &w), Err(CertError::TranscendentalSignUnproved));
+    }
+    Ok(())
+}

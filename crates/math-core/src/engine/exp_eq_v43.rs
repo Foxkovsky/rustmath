@@ -24,8 +24,6 @@ use super::poly_extract::rat_expr;
 
 #[path = "exp_eq_v43_routes.rs"]
 mod routes;
-#[path = "exp_eq_v43_routes_ext.rs"]
-mod routes_ext;
 
 /// Attempts v4.3.0 exponential equation routes and returns an independently verified solution.
 pub(crate) fn try_solve(
@@ -50,7 +48,7 @@ pub(crate) fn try_solve(
     let Some((raw, args)) = try_top_fraction(left, right, &var, &mut guards, opts)
         .or_else(|| try_abs_exp(left, right, &var, &mut guards, opts))
         .or_else(|| try_pv_subst(left, right, &var, &mut guards, opts))
-        .or_else(|| routes_ext::try_two_base_grouped(left, right, &var))
+        .or_else(|| routes::try_two_base_grouped(left, right, &var))
     else {
         return Ok(None);
     };
@@ -343,9 +341,7 @@ fn try_pv_with_delta(
     if diff.0.len() == 1 {
         return Some(Vec::new());
     }
-    let Some((poly, unit)) = pv_poly_to_unipoly(&diff.0) else {
-        return routes::monotone_pv_empty(&diff.0).then(Vec::new);
-    };
+    let (poly, unit) = pv_poly_to_unipoly(&diff.0)?;
     let mut out = Vec::new();
     for t in super::ineq_roots::roots_of(&poly).ok()? {
         if t.sign_real().ok() != Some(Ordering::Greater) {

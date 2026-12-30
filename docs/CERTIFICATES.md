@@ -551,8 +551,8 @@ total weight. For example, `7^t − 5^t + 3^t − 2^t` has the sign of
 `t`. A mixed sum outside this family can still be checked cell by cell
 when all its nonzero terms have the same sign.
 
-A nonzero rational `h` in `levels` can move this test to a zero of
-the sum. Let `L` be the smallest base left after collecting terms
+A nonzero rational `h` in `levels` can move this test to a new
+origin. Let `L` be the smallest base left after collecting terms
 and discarding zero coefficients. For `h = p/q` replay checks exact
 positive rational `q`-th roots of `R_i/L`, then raises those roots
 to `p`. Only the ratios need rational powers. Write
@@ -561,27 +561,38 @@ to `p`. Only the ratios need rational powers. Write
 sum w_i R_i^t = L^t sum v_i (R_i/L)^(t−h),   v_i = w_i (R_i/L)^h.
 ```
 
-The new weights must sum to zero. At least one partial sum must be
-nonzero and all nonzero partial sums must share one sign. In reverse
-order they have the opposite sign. Thus `3^t + 4^t − 5^t` changes
-sign exactly at `h = 2`. Replay checks `t − h` on the original
-domain, so `t = x² − 2` gives two solutions and `t = 1/x` retains
-the hole at zero. Integer powers of a sum can use its sign, parity
-and zero set. Zero and negative exponents require nonzero inputs.
+At least one partial sum must be nonzero and all nonzero partial
+sums must share one sign. If the total is zero, the reverse partial
+sums have the opposite sign. Thus `3^t + 4^t − 5^t` changes sign
+exactly at `h = 2`. Replay checks `t − h` on the original domain,
+so `t = x² − 2` gives two solutions and `t = 1/x` retains the hole
+at zero. Integer powers of a sum can use its sign, parity and zero
+set. Zero and negative exponents require nonzero inputs.
+
+If the total is nonzero, check the partial sums in reverse order
+as well. When both orders pass, the sign of the total holds on the
+entire domain. For example, `15·2^t − 10·3^t + 6·5^t` has weights
+`15, −15, 15` at `h = 1` after division by `2^t`. Both orders prove
+strict positivity. Reducing the last coefficient to 1 would still
+pass the forward test, but the expression is negative at 2.
 
 The producer may take the greatest common divisor `D` of the maximal
 integer powers in the nonunit ratios. A reduced denominator `q` of
 any rational translation with rational weights must divide `D`.
 This follows by comparing the exponents in each numerator and
-denominator. A valid partial sum proof forces strict opposite signs
-on the two sides. This permits bisection on `k/D` without assuming
-the sum itself is monotone. Replay uses neither the search nor its
-uniqueness claim.
+denominator. Apply summation by parts separately to every prefix.
+If all forward partial sums have the required weak sign at `h`, they
+also do at every smaller level. Reverse feasibility persists at
+larger levels. The producer uses bisection on `k/D` to find a level
+where both hold. Replay only checks the proposed level.
 
 To compare `s N / D` with a term `C`, replay may form
 `(s N − C D) / D`. This requires the exact factors, including the
 sign `s`. A record retaining only the parity of a power cannot
-justify this identity. The denominator remains in the computation.
+justify this identity. When a quotient is stored as a positive
+exponential scale times a ratio of polynomials, keep that scale on
+the numerator. Check the original domain before expanding the
+denominator into a sum. The denominator remains in the computation.
 Its sign and its zeros are checked on each cell, even when the new
 numerator vanishes identically. Reversing the subtraction reverses
 the new numerator. All original domains remain in force.

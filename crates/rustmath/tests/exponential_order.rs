@@ -286,3 +286,123 @@ fn integer_powers_of_sums_keep_zeros_poles_and_parity() -> Result<()> {
         (r"1/((3^x+4^x-5^x)^{-2})=0", NO_TWO, EMPTY),
     ])
 }
+
+#[test]
+fn translated_dominance_bounds_the_entire_sum() -> Result<()> {
+    solves(&[
+        (r"15\cdot2^x-10\cdot3^x+6\cdot5^x=0", REAL, EMPTY),
+        (r"2\cdot2^x+5\cdot5^x>3\cdot3^x", REAL, REAL),
+        (r"15\cdot68^x+6\cdot425^x>10\cdot153^x", REAL, REAL),
+        (r"10\cdot153^x-6\cdot425^x-15\cdot68^x<0", REAL, REAL),
+        (
+            r"1155\cdot2^x-770\cdot3^x+462\cdot5^x-330\cdot7^x+210\cdot11^x>0",
+            REAL,
+            REAL,
+        ),
+        (
+            r"15\cdot2^{1/x}-10\cdot3^{1/x}+6\cdot5^{1/x}>0",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"(-\infty,0) \cup (0,\infty)",
+        ),
+        (
+            r"2\cdot2^{\sqrt{x}}-3\cdot3^{\sqrt{x}}+5\cdot5^{\sqrt{x}}>0",
+            r"[0,\infty)",
+            r"[0,\infty)",
+        ),
+        (r"\frac{1}{15\cdot2^x-10\cdot3^x+6\cdot5^x}>0", REAL, REAL),
+    ])
+}
+
+#[test]
+fn replay_checks_both_orders_at_a_proposed_level()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    use serde_json::{Value, json};
+    let s = Session::default();
+    let b = &mut s.budget();
+    let proof = s.solve(r"15\cdot2^x-10\cdot3^x+6\cdot5^x>0", b)?;
+    let wire: Value = serde_json::from_str(&proof.export(b)?)?;
+    assert_eq!(wire["witness"]["levels"], json!(["1"]));
+    for levels in [json!([]), json!(["-1"]), json!(["2"]), json!(["1/2"])] {
+        let mut bad = wire.clone();
+        bad["witness"]["levels"] = levels;
+        assert!(
+            s.verify_certificate(
+                Query::solve(&proof.statement().left),
+                &bad.to_string(),
+                &mut s.budget()
+            )
+            .is_err()
+        );
+    }
+    for expr in [r"2^x+5^x=2\cdot3^x", r"5\cdot2^x+5^x-5\cdot3^x=0"] {
+        assert!(
+            matches!(
+                s.solve(expr, &mut s.budget()),
+                Err(rustmath::Error::Unsupported(_))
+            ),
+            "{expr}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn binomial_denominators_keep_their_full_sign() -> Result<()> {
+    solves(&[
+        (
+            r"\frac{15625\cdot5^x}{729\cdot3^x+117649\cdot7^x}=1",
+            REAL,
+            EMPTY,
+        ),
+        (r"1-\frac{10\cdot3^x}{15\cdot2^x+6\cdot5^x}>0", REAL, REAL),
+        (r"\frac{5^x}{3^x+4^x}\le1", REAL, r"(-\infty,2]"),
+        (r"\frac{1}{3^x+4^x}=5^{-x}", REAL, r"\{2\}"),
+        (
+            r"\frac{3^x}{5^x-4^x}\le1",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"(-\infty,0) \cup [2,\infty)",
+        ),
+        (
+            r"1-\frac{3^x}{5^x-4^x}<0",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"(0,2)",
+        ),
+        (
+            r"\frac{5^x}{3^x-4^x}>0",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"(-\infty,0)",
+        ),
+    ])
+}
+
+#[test]
+fn separated_quotients_cannot_restore_cancelled_points() -> Result<()> {
+    const NO_ZERO_OR_TWO: &str = r"(-\infty,0) \cup (0,2) \cup (2,\infty)";
+    solves(&[
+        (
+            r"\frac{3^x\cdot(25\cdot4^x-16\cdot5^x)}{(5^x-4^x)\cdot(25\cdot4^x-16\cdot5^x)}\le1",
+            NO_ZERO_OR_TWO,
+            r"(-\infty,0) \cup (2,\infty)",
+        ),
+        (
+            r"(\frac{3^x}{5^x-4^x}-1)^0>0",
+            NO_ZERO_OR_TWO,
+            NO_ZERO_OR_TWO,
+        ),
+        (
+            r"\frac{3^{1/x}}{5^{1/x}-4^{1/x}}\le1",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"(-\infty,0) \cup (0,\frac{1}{2}]",
+        ),
+        (
+            r"\frac{3^{(x^2-1)/(x-1)}}{5^{(x^2-1)/(x-1)}-4^{(x^2-1)/(x-1)}}\le1",
+            r"(-\infty,-1) \cup (-1,1) \cup (1,\infty)",
+            r"(-\infty,-1) \cup (1,\infty)",
+        ),
+        (
+            r"\frac{3^x-5^x}{5^x-4^x}<-1",
+            r"(-\infty,0) \cup (0,\infty)",
+            r"(-\infty,0) \cup (0,\infty)",
+        ),
+    ])
+}

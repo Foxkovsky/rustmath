@@ -168,34 +168,53 @@ impl Factored {
         b: &mut Budget,
     ) -> Result<Option<Self>> {
         use super::LinCombo;
-        let (f, c, reverse) = match (lhs, rhs) {
-            (Item::Factored(f), c) => (f, c, false),
-            (c, Item::Factored(f)) => (f, c, true),
-            _ => return Ok(None),
-        };
-        let [(d @ Item::LinCombo(_), false)] = f.den.as_slice() else {
+        let simple = |v: &Item| is_algebraic(v) || matches!(v, Item::Exp(e) if e.is_monomial());
+        let (q, c, reverse) = if simple(rhs) {
+            (lhs, rhs, false)
+        } else if simple(lhs) {
+            (rhs, lhs, true)
+        } else {
             return Ok(None);
         };
-        if !f.exact
-            || !f.guards.is_empty()
-            || !(is_algebraic(c) || matches!(c, Item::Exp(e) if e.is_monomial()))
-        {
-            return Ok(None);
-        }
-        let one = const_alg(Q::one());
-        let n = match f.num.as_slice() {
-            [] => &one,
-            [(v, false)] => v,
+        let (source, expanded);
+        let (n, d, sign, invalid) = match q {
+            Item::Factored(f) if f.exact && f.guards.is_empty() => {
+                let [(d @ (Item::LinCombo(_) | Item::Exp(_)), false)] = f.den.as_slice() else {
+                    return Ok(None);
+                };
+                let n = match f.num.as_slice() {
+                    [] => {
+                        source = const_alg(Q::one());
+                        &source
+                    }
+                    [(n, false)] => n,
+                    _ => return Ok(None),
+                };
+                (n, d, f.sign, f.invalid)
+            }
+            Item::Exp(e) if !e.den.is_constant() => {
+                e.domain_cuts(cover, b)?;
+                let mut n = e.duplicate(b)?;
+                let mut d = super::Exp::constant_like(Q::one(), e, b)?;
+                n.guards.clear();
+                std::mem::swap(&mut d.num, &mut n.den);
+                source = Item::Exp(Box::new(n));
+                expanded = Item::Exp(Box::new(d));
+                (&source, &expanded, 1, e.invalid)
+            }
             _ => return Ok(None),
         };
+        let Some(d) = LinCombo::from_item(cover, d, b)? else {
+            return Ok(None);
+        };
+        let d = &Item::LinCombo(Box::new(d));
         let Some(mut sum) = LinCombo::from_item(cover, n, b)? else {
             return Ok(None);
         };
-        if f.sign < 0 {
-            sum = sum.negate(cover, b)?;
-        }
-        if f.sign == 0 {
-            sum.terms.clear();
+        match sign {
+            -1 => sum = sum.negate(cover, b)?,
+            0 => sum.terms.clear(),
+            _ => {}
         }
         let n = Item::LinCombo(Box::new(sum));
         let product = LinCombo::combine(cover, op::MUL, d, c, b)?;
@@ -206,7 +225,7 @@ impl Factored {
         };
         let top = LinCombo::combine(cover, name, x, y, b)?;
         let mut out = Self::combine(op::DIV, &top, d, b)?;
-        out.invalid |= f.invalid;
+        out.invalid |= invalid;
         Ok(Some(out))
     }
 

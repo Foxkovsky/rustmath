@@ -189,3 +189,19 @@ fn cancelled_exponents_preserve_their_original_domain() {
     let inverse = "{frac({1},{4})^(x^2-1)-3*frac({1},{2})^(x^2-1)+2<=0}";
     assert_real_order_case(inverse, "[-1, 1]");
 }
+
+#[test]
+fn finite_sum_dominance_replaces_the_three_term_shift_scan() {
+    for src in [
+        "{15*2^x+6*5^x=10*3^x}",
+        "{3*3^x=2*2^x+5*5^x}",
+        "{15*2^(1+x^2)+6*5^(1+x^2)=10*3^(1+x^2)}",
+        "{frac({15*2^x+6*5^x},{10*3^x})=1}",
+        "{frac({10*3^x},{15*2^x+6*5^x})=1}",
+        "{frac({15625*5^x},{729*3^x+117649*7^x})=1}",
+        "{15*2^(frac({1},{x}))+6*5^(frac({1},{x}))=10*3^(frac({1},{x}))}",
+        "{1155*2^x-770*3^x+462*5^x-330*7^x+210*11^x=0}",
+    ] {
+        assert_real_order_case(src, "NoSolution");
+    }
+}

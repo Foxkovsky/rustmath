@@ -174,11 +174,11 @@ fn prefixes<'a>(rows: impl Iterator<Item = &'a Q>, m: &mut Meter<'_>) -> Result<
 
 // The factor b_min^h is positive. At a verified zero h, the reversed
 // partial sums are negatives of the forward sums, so one pass suffices.
-fn translated_zero(
+fn translated_order(
     terms: &[(Q, Q)],
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
-) -> Result<Option<(Q, i8)>> {
+) -> Result<Option<(Q, i8, i8)>> {
     let Some((min, _)) = terms.first() else {
         return Ok(None);
     };
@@ -198,10 +198,11 @@ fn translated_zero(
             };
             weights.push(c.checked_mul(&power, m.bits())?);
         }
-        if let (Some(s), 0) = prefixes(weights.iter(), m)?
+        if let (Some(s), total) = prefixes(weights.iter(), m)?
             && s != 0
+            && (total == 0 || prefixes(weights.iter().rev(), m)?.0 == Some(s))
         {
-            return Ok(Some((h.clone(), s)));
+            return Ok(Some((h.clone(), s, total)));
         }
     }
     Ok(None)
@@ -254,8 +255,11 @@ impl Family {
         }
         let mut signs = if (neg.is_none() || pos.is_none())
             && center != 0
-            && let Some((h, s)) = translated_zero(&groups, line, m)?
+            && let Some((h, s, total)) = translated_order(&groups, line, m)?
         {
+            if total != 0 {
+                return Ok(valid.iter().map(|ok| ok.then_some(total)).collect());
+            }
             neg = Some(s);
             pos = Some(-s);
             center = 0;

@@ -5,6 +5,33 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Two-sided bounds for exponential sums
+
+Compared with `8376a33f`, [partial sums](CERTIFICATES.md#sums-of-positive-powers)
+now prove strict signs away from any zeros as well. This replaces
+separate searches for a dominating term among three powers at integer
+shifts between −6 and 6. The generator and checker also handle
+denominators already stored as polynomials in a single exponential.
+
+On two generated series, certified constant-sign results rose from
+64 to 1,872 out of 1,872. Independent bounds paired each negative
+term with a positive neighbor on either side of the proposed level.
+All 6,868 reported cells agreed. All 144 controls that change sign
+were refused. For 1,728 quotients the new route certified all cases,
+up from zero. The test checked 8,766 cells using ratios strictly
+below one, denominator signs and the original excluded points.
+
+The editor proved all 1,530 equations in two additional series, up
+from 1,197. These included sums in either part of a fraction and
+exponents with poles. On the fixed 7,941 requests all 1,111 native
+certificates and all 6,822 verified editor answers were unchanged.
+
+One specialized module was retired. Production `math-core` fell from
+394,928 to 394,823 lines. The producer grew from 17,647 to 17,685
+lines and the checker from 19,058 to 19,083, still with 23 packages
+in its dependency closure. The release executable grew from
+42,602,992 to 42,674,176 bytes. Its incremental build took 178 seconds.
+
 ## Translating sums of positive powers
 
 Against `9f71a3b9`, two series of 936 generated equations and

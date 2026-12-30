@@ -167,27 +167,53 @@ impl Family {
     }
 }
 
-// After equal bases have been combined, a translated Abel certificate
-// gives a unique zero. Only the producer has to look for that zero.
-fn translated_root(mut terms: Vec<(Q, Q)>, b: &mut Budget) -> Result<Option<Q>> {
+// All prefix sums include the total. The suffix sums are the
+// total minus those same sums, including the empty prefix.
+fn bounds(terms: &[(Q, Q)], k: i64, b: &mut Budget) -> Result<Option<(bool, bool)>> {
+    let (mut lo, mut hi, mut total) = (Q::zero(), Q::zero(), Q::zero());
+    for (r, c) in terms {
+        let Some(w) = rat_pow_checked(r, k, b)? else {
+            return Ok(None);
+        };
+        total = total.add(&c.mul(&w, b)?, b)?;
+        if total < lo {
+            lo = total.clone();
+        }
+        if total > hi {
+            hi = total.clone();
+        }
+    }
+    let left = if terms[0].1.sign().is_gt() {
+        lo.is_zero()
+    } else {
+        hi.is_zero()
+    };
+    let right = if terms[terms.len() - 1].1.sign().is_gt() {
+        hi == total
+    } else {
+        lo == total
+    };
+    Ok(Some((left, right)))
+}
+
+fn translated_level(mut terms: Vec<(Q, Q)>, b: &mut Budget) -> Result<Option<Q>> {
     terms.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     b.reserve(terms.len() * size_of::<(Q, Q)>())?;
     let mut groups = Vec::with_capacity(terms.len());
-    let mut origin = Q::zero();
     for group in terms.chunk_by(|a, b| a.0 == b.0) {
         let c = group.iter().try_fold(Q::zero(), |s, (_, w)| s.add(w, b))?;
         if !c.is_zero() {
-            origin = origin.add(&c, b)?;
             groups.push((group[0].0.clone(), c));
         }
     }
-    let (Some((base, first)), Some((_, last))) = (groups.first(), groups.last()) else {
+    let Some((base, _)) = groups.first() else {
         return Ok(None);
     };
-    if origin.is_zero() || first.sign() == last.sign() {
-        return Ok(None);
-    }
-    let dir = if first.sign() == origin.sign() { 1 } else { -1 };
+    let dir = match bounds(&groups, 0, b)? {
+        Some((true, false)) => 1,
+        Some((false, true)) => -1,
+        _ => return Ok(None),
+    };
     let base = base.clone();
     // If all ratios to the least base are D-th powers with maximal D,
     // a rational level giving rational weights lies on the grid k/D.
@@ -209,36 +235,29 @@ fn translated_root(mut terms: Vec<(Q, Q)>, b: &mut Budget) -> Result<Option<Q>> 
             *r = root;
         }
     }
-    search_grid(&groups, origin, dir, d as i64, b)
+    search_grid(&groups, dir, d, b)
 }
 
-fn search_grid(terms: &[(Q, Q)], origin: Q, dir: i64, d: i64, b: &mut Budget) -> Result<Option<Q>> {
-    // At least one ratio is >1. For a reduced ratio its numerator
-    // needs at least k+1 bits at power k. Oversized powers cannot
-    // re-enter the allowed range farther along this ray.
+// Summation by parts applied to every prefix makes left feasibility
+// downward closed. Suffix feasibility is upward closed. Search their
+// intersection on the grid of admissible rational translations.
+fn search_grid(terms: &[(Q, Q)], dir: i64, d: u64, b: &mut Budget) -> Result<Option<Q>> {
     let (mut lo, mut hi) = (1, MAX_EXP_BITS as i64 - 1);
-    'search: while lo <= hi {
-        // Grow the bracket from zero before bisecting. A certifiable
-        // crossing has strict, opposite signs on its two sides.
-        let k = (2 * lo - 1).min((lo + hi) / 2);
-        let mut sum = Q::zero();
-        let mut ordered = true;
-        for (r, w) in terms {
-            let Some(power) = rat_pow_checked(r, k * dir, b)? else {
-                hi = k - 1;
-                continue 'search;
-            };
-            sum = sum.add(&w.mul(&power, b)?, b)?;
-            ordered &= sum.is_zero() || sum.sign() == terms[0].1.sign();
+    while lo <= hi {
+        let mid = (2 * lo - 1).min((lo + hi) / 2);
+        let mut k = mid;
+        while k <= hi && d > 16 && d / d.gcd(k as u64) > 16 {
+            b.work(1)?;
+            k += 1;
         }
-        if sum.is_zero() {
-            let h = Q::ratio(k * dir, d)?;
-            return Ok((ordered && h.exponent().is_some_and(|(_, q)| q <= 16)).then_some(h));
+        if k > hi {
+            hi = mid - 1;
+            continue;
         }
-        if sum.sign() == origin.sign() {
-            lo = k + 1;
-        } else {
-            hi = k - 1;
+        match bounds(terms, dir * k, b)? {
+            Some((true, true)) => return Ok(Some(Q::ratio(dir * k, d as i64)?)),
+            Some((l, r)) if (dir > 0 && l) || (dir < 0 && r) => lo = k + 1,
+            _ => hi = k - 1,
         }
     }
     Ok(None)
@@ -269,7 +288,7 @@ pub(super) fn sum_cuts(lc: &LinCombo, cover: &mut Cover, b: &mut Budget) -> Resu
     if let Some(e) = group.polynomial(cover, false, b)? {
         e.cuts(cover, b)?;
     } else {
-        let h = translated_root(group.terms, b)?.unwrap_or_else(Q::zero);
+        let h = translated_level(group.terms, b)?.unwrap_or_else(Q::zero);
         let shifted = alg_add_const(cover, &group.t, &h.neg(), b)?;
         cover.level(h, b)?;
         super::factored::factor_cuts(cover, &shifted, b)?;

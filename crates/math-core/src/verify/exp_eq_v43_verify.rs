@@ -1,5 +1,5 @@
 //! Independent TCB verifier for v4.3.0 exponential equations (homogeneous, rational,
-//! conjugate-surd, factorable poly-exp, grouped two-base, and monotone-bound no-solution).
+//! conjugate-surd, factorable poly-exp, and grouped two-base).
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;

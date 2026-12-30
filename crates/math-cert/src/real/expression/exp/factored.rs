@@ -128,31 +128,52 @@ impl Factored {
         m: &mut Meter<'_>,
     ) -> Result<Option<Self>> {
         use super::LinCombo;
-        let (f, other, first) = match (lhs, rhs) {
-            (Value::Factored(f), c) => (f, c, true),
-            (c, Value::Factored(f)) => (f, c, false),
-            _ => return Ok(None),
-        };
-        let [(den @ Value::LinCombo(_), false)] = f.den.as_slice() else {
+        let simple = |v: &Value| is_algebraic(v) || matches!(v, Value::Exp(e) if e.is_monomial());
+        let (q, other, first) = if simple(rhs) {
+            (lhs, rhs, true)
+        } else if simple(lhs) {
+            (rhs, lhs, false)
+        } else {
             return Ok(None);
         };
-        if !f.exact
-            || !f.guards.is_empty()
-            || !(is_algebraic(other) || matches!(other, Value::Exp(e) if e.is_monomial()))
-        {
-            return Ok(None);
-        }
-        let one = super::alg::const_alg(Q::one(), line);
-        let source = match f.num.as_slice() {
-            [(n, false)] => n,
-            [] => &one,
+        let (num, expanded, mask);
+        let (source, den, sign, valid) = match q {
+            Value::Factored(f) if f.exact && f.guards.is_empty() => {
+                let [(d @ (Value::LinCombo(_) | Value::Exp(_)), false)] = f.den.as_slice() else {
+                    return Ok(None);
+                };
+                let n = match f.num.as_slice() {
+                    [] => {
+                        num = super::alg::const_alg(Q::one(), line);
+                        &num
+                    }
+                    [(n, false)] => n,
+                    _ => return Ok(None),
+                };
+                (n, d, f.sign, &f.valid)
+            }
+            Value::Exp(e) if e.den.len() > 1 => {
+                // Resolve the original guards before separating the ratio polynomial.
+                mask = e.defined_mask(line, m)?;
+                let mut n = e.duplicate(m)?;
+                let mut d = super::Exp::constant_like(Q::one(), e, line, m)?;
+                n.guards.clear();
+                std::mem::swap(&mut d.num, &mut n.den);
+                num = Value::Exp(Box::new(n));
+                expanded = Value::Exp(Box::new(d));
+                (&num, &expanded, 1, &mask)
+            }
             _ => return Ok(None),
         };
+        let Some(d) = LinCombo::from_value(den, line, m)? else {
+            return Ok(None);
+        };
+        let den = &Value::LinCombo(Box::new(d));
         let Some(mut n) = LinCombo::from_value(source, line, m)? else {
             return Ok(None);
         };
         // Clearing terms leaves their validity mask in place.
-        match f.sign {
+        match sign {
             -1 => n = n.negate(line, m)?,
             0 => n.terms.clear(),
             1 => {}
@@ -163,7 +184,7 @@ impl Factored {
         let (a, b) = if first { (&n, &cd) } else { (&cd, &n) };
         let numerator = LinCombo::combine(op, a, b, line, m)?;
         let mut out = Self::combine(Op::Divide, &numerator, den, line, m)?;
-        out.valid = intersect_valid(&out.valid, &f.valid, m)?;
+        out.valid = intersect_valid(&out.valid, valid, m)?;
         Ok(Some(out))
     }
 
