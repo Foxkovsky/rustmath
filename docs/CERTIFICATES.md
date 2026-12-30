@@ -551,6 +551,33 @@ total weight. For example, `7^t − 5^t + 3^t − 2^t` has the sign of
 `t`. A mixed sum outside this family can still be checked cell by cell
 when all its nonzero terms have the same sign.
 
+A nonzero rational `h` in `levels` can move this test to a zero of
+the sum. Let `L` be the smallest base left after collecting terms
+and discarding zero coefficients. For `h = p/q` replay checks exact
+positive rational `q`-th roots of `R_i/L`, then raises those roots
+to `p`. Only the ratios need rational powers. Write
+
+```text
+sum w_i R_i^t = L^t sum v_i (R_i/L)^(t−h),   v_i = w_i (R_i/L)^h.
+```
+
+The new weights must sum to zero. At least one partial sum must be
+nonzero and all nonzero partial sums must share one sign. In reverse
+order they have the opposite sign. Thus `3^t + 4^t − 5^t` changes
+sign exactly at `h = 2`. Replay checks `t − h` on the original
+domain, so `t = x² − 2` gives two solutions and `t = 1/x` retains
+the hole at zero. Integer powers of a sum can use its sign, parity
+and zero set. Zero and negative exponents require nonzero inputs.
+
+The producer may take the greatest common divisor `D` of the maximal
+integer powers in the nonunit ratios. A reduced denominator `q` of
+any rational translation with rational weights must divide `D`.
+This follows by comparing the exponents in each numerator and
+denominator. A valid partial sum proof forces strict opposite signs
+on the two sides. This permits bisection on `k/D` without assuming
+the sum itself is monotone. Replay uses neither the search nor its
+uniqueness claim.
+
 To compare `s N / D` with a term `C`, replay may form
 `(s N − C D) / D`. This requires the exact factors, including the
 sign `s`. A record retaining only the parity of a power cannot

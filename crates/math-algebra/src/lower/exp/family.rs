@@ -1,12 +1,12 @@
 //! Align a finite family of rational exponentials before choosing a sign rule.
 use super::super::{Budget, Cover, Item, Poly, Q, Result};
 use super::Exp;
-use super::alg::{
-    affine_relation, alg_add_const, alg_constant_value, alg_scale, const_alg, copy_alg,
-};
+use super::alg::{affine_relation, alg_add_const, alg_constant_value, alg_scale, copy_alg};
 use super::lin_combo::LinCombo;
 use super::lin_lift::unit_exp_one;
-use super::poly::{MAX_ALIGN_SCALE, MAX_EXP_DEG, MAX_SHIFT, primitive_base, rat_pow_checked};
+use super::poly::{
+    MAX_ALIGN_SCALE, MAX_EXP_BITS, MAX_EXP_DEG, MAX_SHIFT, primitive_base, rat_pow_checked,
+};
 use malachite::base::num::arithmetic::traits::Gcd;
 
 pub(super) struct Family {
@@ -167,6 +167,83 @@ impl Family {
     }
 }
 
+// After equal bases have been combined, a translated Abel certificate
+// gives a unique zero. Only the producer has to look for that zero.
+fn translated_root(mut terms: Vec<(Q, Q)>, b: &mut Budget) -> Result<Option<Q>> {
+    terms.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    b.reserve(terms.len() * size_of::<(Q, Q)>())?;
+    let mut groups = Vec::with_capacity(terms.len());
+    let mut origin = Q::zero();
+    for group in terms.chunk_by(|a, b| a.0 == b.0) {
+        let c = group.iter().try_fold(Q::zero(), |s, (_, w)| s.add(w, b))?;
+        if !c.is_zero() {
+            origin = origin.add(&c, b)?;
+            groups.push((group[0].0.clone(), c));
+        }
+    }
+    let (Some((base, first)), Some((_, last))) = (groups.first(), groups.last()) else {
+        return Ok(None);
+    };
+    if origin.is_zero() || first.sign() == last.sign() {
+        return Ok(None);
+    }
+    let dir = if first.sign() == origin.sign() { 1 } else { -1 };
+    let base = base.clone();
+    // If all ratios to the least base are D-th powers with maximal D,
+    // a rational level giving rational weights lies on the grid k/D.
+    let mut d = 0u64;
+    for (r, _) in &mut groups {
+        *r = r.div(&base, b)?;
+        if !r.is_one() && d != 1 {
+            let Some((_, power)) = primitive_base(r, b)? else {
+                return Ok(None);
+            };
+            d = d.gcd(power.unsigned_abs());
+        }
+    }
+    if d > 1 {
+        for (r, _) in &mut groups {
+            let Some(root) = r.exact_root(d, b)? else {
+                return Ok(None);
+            };
+            *r = root;
+        }
+    }
+    search_grid(&groups, origin, dir, d as i64, b)
+}
+
+fn search_grid(terms: &[(Q, Q)], origin: Q, dir: i64, d: i64, b: &mut Budget) -> Result<Option<Q>> {
+    // At least one ratio is >1. For a reduced ratio its numerator
+    // needs at least k+1 bits at power k. Oversized powers cannot
+    // re-enter the allowed range farther along this ray.
+    let (mut lo, mut hi) = (1, MAX_EXP_BITS as i64 - 1);
+    'search: while lo <= hi {
+        // Grow the bracket from zero before bisecting. A certifiable
+        // crossing has strict, opposite signs on its two sides.
+        let k = (2 * lo - 1).min((lo + hi) / 2);
+        let mut sum = Q::zero();
+        let mut ordered = true;
+        for (r, w) in terms {
+            let Some(power) = rat_pow_checked(r, k * dir, b)? else {
+                hi = k - 1;
+                continue 'search;
+            };
+            sum = sum.add(&w.mul(&power, b)?, b)?;
+            ordered &= sum.is_zero() || sum.sign() == terms[0].1.sign();
+        }
+        if sum.is_zero() {
+            let h = Q::ratio(k * dir, d)?;
+            return Ok((ordered && h.exponent().is_some_and(|(_, q)| q <= 16)).then_some(h));
+        }
+        if sum.sign() == origin.sign() {
+            lo = k + 1;
+        } else {
+            hi = k - 1;
+        }
+    }
+    Ok(None)
+}
+
 pub(super) fn sum_cuts(lc: &LinCombo, cover: &mut Cover, b: &mut Budget) -> Result<bool> {
     b.reserve(lc.terms.len() * size_of::<(Q, Option<&Exp>)>())?;
     let mut input = Vec::with_capacity(lc.terms.len());
@@ -192,7 +269,10 @@ pub(super) fn sum_cuts(lc: &LinCombo, cover: &mut Cover, b: &mut Budget) -> Resu
     if let Some(e) = group.polynomial(cover, false, b)? {
         e.cuts(cover, b)?;
     } else {
-        cover.compare(&group.t, &const_alg(Q::zero()), b)?;
+        let h = translated_root(group.terms, b)?.unwrap_or_else(Q::zero);
+        let shifted = alg_add_const(cover, &group.t, &h.neg(), b)?;
+        cover.level(h, b)?;
+        super::factored::factor_cuts(cover, &shifted, b)?;
     }
     Ok(true)
 }

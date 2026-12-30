@@ -114,14 +114,16 @@ impl Exp {
         if let Value::VarExp(ve) = base {
             return ve.power_value(exponent, line, m);
         }
-        if let Value::Factored(f) = base {
+        if matches!(base, Value::Factored(_) | Value::LinCombo(_)) {
             let (p, 1) = strict_const(exponent, m)?
                 .ok_or(CertError::UnsupportedOperator)?
                 .exponent()?
             else {
                 return Err(CertError::UnsupportedOperator);
             };
-            return Ok(Value::Factored(Box::new(f.duplicate(m)?.int_power(p, m)?)));
+            return Ok(Value::Factored(Box::new(
+                Factored::from_value(base, line, m)?.int_power(p, m)?,
+            )));
         }
         if let Some(v) = super::logarithm::try_const_base_power(base, exponent, line, m)? {
             return Ok(v);

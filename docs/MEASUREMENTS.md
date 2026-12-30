@@ -5,6 +5,29 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Translating sums of positive powers
+
+Against `9f71a3b9`, two series of 936 generated equations and
+inequalities gave 1,872 certified results, up from 74. The generator
+built scaled sums of adjacent power differences with a shared zero.
+A separate calculation used the sign of each difference and checked
+all 6,826 reported cells, original holes and the preimages of that
+zero. These included fractional levels, nonmonotone exponents and
+reciprocals. All 144 controls with conflicting partial sums remained
+unsupported. The [translation](CERTIFICATES.md#sums-of-positive-powers)
+uses the existing list of levels.
+
+On the fixed 7,941 requests all 1,111 native proofs were unchanged.
+The editor kept 6,822 verified results. The only answer change was
+`log_2(3^x − 8) = 2 − x`. It now proves that 2 is the only solution.
+Previously it only established that 2 is a solution.
+
+The checker grew from 19,005 to 19,058 production lines, retaining
+23 packages in its dependency closure. The producer grew from
+17,561 to 17,647 lines. The release command-line executable grew
+from 42,578,952 to 42,602,992 bytes. Its incremental build took
+131 seconds.
+
 ## Verifying proposed relations between powers
 
 Compared with `afa9d18b`, removing the logarithm argument and base

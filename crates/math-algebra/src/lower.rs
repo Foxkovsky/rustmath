@@ -162,7 +162,11 @@ impl Cover {
         }
         if matches!(
             a,
-            Item::Exp(_) | Item::SurdExp(_) | Item::VarExp(_) | Item::Factored(_)
+            Item::Exp(_)
+                | Item::SurdExp(_)
+                | Item::VarExp(_)
+                | Item::Factored(_)
+                | Item::LinCombo(_)
         ) {
             return exp::Exp::from_power(self, a, exponent, b);
         }

@@ -70,8 +70,13 @@ For [sums of positive powers](CERTIFICATES.md#sums-of-positive-powers)
 the common-coordinate rule handles up to nine collected terms,
 a slope denominator LCM up to 16, integral shifts of magnitude at
 most 32 and a compressed polynomial degree up to 16. Partial sums
-give a sufficient sign test. Mixed signs can require a different
-origin or a separate argument. Simplifying `2^(log_2 x)` to `x` can
+give a sufficient sign test at zero and at rational crossings
+with rational powers of the base ratios. The search uses reduced
+denominators up to 16 and powers fitting 256 bits. Earlier conversion
+to a common exponent can still fail, including for large slopes.
+A zero with mixed partial sums does not certify either side. For
+example `5·2^x + 5^x − 5·3^x` vanishes at both 1 and 2.
+Simplifying `2^(log_2 x)` to `x` can
 also hide a joint exponent. A positive root of the reduced polynomial
 may correspond to an unrepresentable logarithmic cut. For example
 `2^x + 6^x − 18^x = 0` has the real solution

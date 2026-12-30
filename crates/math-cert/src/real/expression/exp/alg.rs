@@ -337,7 +337,9 @@ pub(in crate::real::expression) fn try_arithmetic(
             super::Exp::from_power(x, &frac, line, m)?
         }
         (Op::Power, [Value::Log(l), n]) => log_power(l, n, line, m)?,
-        (Op::Power, [x, n]) if is_exp(x) || strict_const(n, m)?.is_none() => {
+        (Op::Power, [x, n])
+            if is_exp(x) || matches!(x, Value::LinCombo(_)) || strict_const(n, m)?.is_none() =>
+        {
             super::Exp::from_power(x, n, line, m)?
         }
         (Op::Add | Op::Subtract | Op::Multiply | Op::Divide, [x, y])

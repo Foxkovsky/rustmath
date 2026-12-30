@@ -95,11 +95,13 @@ impl Exp {
         if let Item::VarExp(ve) = base {
             return ve.power_item(cover, exponent, b);
         }
-        if let Item::Factored(f) = base {
+        if matches!(base, Item::Factored(_) | Item::LinCombo(_)) {
             let k = strict_const(exponent, b)?
                 .and_then(|q| q.integer())
                 .ok_or(Error::Unsupported("factored power needs integer exponent"))?;
-            return Ok(Item::Factored(Box::new(f.duplicate(b)?.int_power(k, b)?)));
+            return Ok(Item::Factored(Box::new(
+                Factored::from_item(base, b)?.int_power(k, b)?,
+            )));
         }
         if let Some(v) = super::logarithm::try_const_base_power(cover, base, exponent, b)? {
             return Ok(v);

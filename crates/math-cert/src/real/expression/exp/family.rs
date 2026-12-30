@@ -162,20 +162,49 @@ fn common_sign(a: i8, b: i8) -> Option<i8> {
 
 // Abel summation. For strictly decreasing positive weights the sum
 // is a positive combination of prefix sums. Group equal bases first.
-fn prefixes<'a>(
-    rows: impl Iterator<Item = &'a (Q, Q)>,
-    m: &mut Meter<'_>,
-) -> Result<(Option<i8>, i8)> {
-    let mut rows = rows.peekable();
+fn prefixes<'a>(rows: impl Iterator<Item = &'a Q>, m: &mut Meter<'_>) -> Result<(Option<i8>, i8)> {
     let mut total = Q::zero();
     let mut sign = Some(0);
-    while let Some((r, c)) = rows.next() {
+    for c in rows {
         total = total.checked_add(c, m.bits())?;
-        if rows.peek().is_none_or(|(s, _)| s != r) {
-            sign = sign.and_then(|z| common_sign(z, total.sign_i8()));
-        }
+        sign = sign.and_then(|z| common_sign(z, total.sign_i8()));
     }
     Ok((sign, total.sign_i8()))
+}
+
+// The factor b_min^h is positive. At a verified zero h, the reversed
+// partial sums are negatives of the forward sums, so one pass suffices.
+fn translated_zero(
+    terms: &[(Q, Q)],
+    line: &dyn SignDomain,
+    m: &mut Meter<'_>,
+) -> Result<Option<(Q, i8)>> {
+    let Some((min, _)) = terms.first() else {
+        return Ok(None);
+    };
+    m.pay(terms.len(), terms.len() * size_of::<Q>())?;
+    let mut weights = Vec::with_capacity(terms.len());
+    'levels: for h in line.levels() {
+        let (p, q) = h.exponent()?;
+        weights.clear();
+        for (base, c) in terms {
+            let ratio = base.checked_div(min, m.bits())?;
+            m.pay((ratio.width() as usize + 1) * q as usize, 0)?;
+            let Some(root) = ratio.root_magnitude(q) else {
+                continue 'levels;
+            };
+            let Some(power) = rat_pow_checked(&root, p, m)? else {
+                continue 'levels;
+            };
+            weights.push(c.checked_mul(&power, m.bits())?);
+        }
+        if let (Some(s), 0) = prefixes(weights.iter(), m)?
+            && s != 0
+        {
+            return Ok(Some((h.clone(), s)));
+        }
+    }
+    Ok(None)
 }
 
 impl Family {
@@ -208,18 +237,38 @@ impl Family {
         m: &mut Meter<'_>,
     ) -> Result<Vec<Option<i8>>> {
         self.terms.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        let (neg, at_zero) = prefixes(self.terms.iter(), m)?;
-        let (pos, _) = prefixes(self.terms.iter().rev(), m)?;
-        if neg == Some(at_zero) && pos == neg {
-            return Ok(valid.iter().map(|ok| ok.then_some(at_zero)).collect());
+        m.pay(self.terms.len(), self.terms.len() * size_of::<(Q, Q)>())?;
+        let mut groups = Vec::with_capacity(self.terms.len());
+        for rows in self.terms.chunk_by(|a, b| a.0 == b.0) {
+            let c = rows
+                .iter()
+                .try_fold(Q::zero(), |z, (_, c)| z.checked_add(c, m.bits()))?;
+            if !c.is_zero() {
+                groups.push((rows[0].0.clone(), c));
+            }
         }
-        let mut signs = self.t.signs(line, m)?;
+        let (mut neg, mut center) = prefixes(groups.iter().map(|(_, c)| c), m)?;
+        let (mut pos, _) = prefixes(groups.iter().rev().map(|(_, c)| c), m)?;
+        if neg == Some(center) && pos == neg {
+            return Ok(valid.iter().map(|ok| ok.then_some(center)).collect());
+        }
+        let mut signs = if (neg.is_none() || pos.is_none())
+            && center != 0
+            && let Some((h, s)) = translated_zero(&groups, line, m)?
+        {
+            neg = Some(s);
+            pos = Some(-s);
+            center = 0;
+            alg_add_const(&self.t, &h.neg(), line, m)?.signs(line, m)?
+        } else {
+            self.t.signs(line, m)?
+        };
         for (s, &ok) in signs.iter_mut().zip(valid) {
             *s = if ok {
                 Some(
                     match *s {
                         Some(-1) => neg,
-                        Some(0) => Some(at_zero),
+                        Some(0) => Some(center),
                         Some(1) => pos,
                         _ => return Err(CertError::CompletenessUnproved),
                     }

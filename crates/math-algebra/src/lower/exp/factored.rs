@@ -52,7 +52,7 @@ fn factor_domain_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<
     }
 }
 
-fn factor_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<()> {
+pub(super) fn factor_cuts(cover: &mut Cover, item: &Item, b: &mut Budget) -> Result<()> {
     match item {
         Item::Value(_, f) => {
             cover.domain(f, b)?;

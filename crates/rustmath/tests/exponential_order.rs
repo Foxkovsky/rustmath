@@ -172,7 +172,7 @@ fn mixed_factored_and_transcendental_declines_fail_closed() -> Result<()> {
         r"2^{2x}-5\cdot 2^x+6=0",
         r"\frac{2^x-3}{2^x-3}=1",
         r"2^{x+1/2}+2^x=3",
-        r"2^x+3^x=5",
+        r"2^x+3^x=6",
         r"\sqrt{5}\cdot 4^x\le \sqrt{2}\cdot 9^x",
         r"(x\cdot 2^x)^3-x\cdot 2^x=0",
     ] {
@@ -272,4 +272,17 @@ fn tampered_exponential_certificates_are_rejected() -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[test]
+fn integer_powers_of_sums_keep_zeros_poles_and_parity() -> Result<()> {
+    const NO_TWO: &str = r"(-\infty,2) \cup (2,\infty)";
+    solves(&[
+        (r"(3^x+4^x-5^x)^0>0", NO_TWO, NO_TWO),
+        (r"0\cdot(3^x+4^x-5^x)^{-2}=0", NO_TWO, NO_TWO),
+        (r"((3^x+4^x-5^x)^{-1})^{-1}\ge0", NO_TWO, r"(-\infty,2)"),
+        (r"((3^x+4^x-5^x)^2)^3>0", REAL, NO_TWO),
+        (r"(-(3^x+4^x-5^x))^{-3}>0", NO_TWO, r"(2,\infty)"),
+        (r"1/((3^x+4^x-5^x)^{-2})=0", NO_TWO, EMPTY),
+    ])
 }

@@ -150,8 +150,11 @@ fn cancelled_term_domain_holes_and_unfactorable_refusal() -> Result<()> {
         r"10^x + 5^x + 2^x = 4",
         r"\log_2 x + \log_3 x = 1",
         r"2^x + 3^x = 7",
-        // Nonnegative prefix sums for x < 0, yet zero at x = 1.
-        r"1+2^x-3^x=0",
+        // A root at 1 cannot resolve mixed prefixes on a whole half-line.
+        r"15\cdot2^x+6\cdot5^x-20\cdot3^x=0",
+        r"1-3\cdot4^x/2+36^x/3>0",
+        // Matching signs do not establish equality of the magnitudes.
+        r"(3^x+4^x-5^x)^2-(3^x+4^x-5^x)^4>0",
     ] {
         assert!(
             matches!(s.solve(expr, b), Err(rustmath::Error::Unsupported(_))),
@@ -379,6 +382,111 @@ fn replay_rejects_restored_poles_and_reversed_numerators()
             let query = Query::solve(&checked.statement().left);
             assert!(s.verify_certificate(query, &forged.to_string(), b).is_err());
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn translated_partial_sums_certify_exact_crossings() -> Result<()> {
+    solves(&[
+        (r"1+2^x-3^x=0", REAL, r"\{1\}"),
+        (r"2^x+3^x=5", REAL, r"\{1\}"),
+        (r"3^x+4^x=5^x", REAL, r"\{2\}"),
+        (r"3^x+4^x\ge5^x", REAL, r"(-\infty,2]"),
+        (r"3^{-x}+4^{-x}\ge5^{-x}", REAL, r"[-2,\infty)"),
+        (r"567^x+1792^x=4375^x", REAL, r"\{\frac{1}{2}\}"),
+        (
+            r"15\cdot2^x-10\cdot3^x+21\cdot5^x-15\cdot7^x>0",
+            REAL,
+            r"(-\infty,1)",
+        ),
+        (r"2^x+5^x+7^x=78", REAL, r"\{2\}"),
+        (r"2^x+3^x=129271235", REAL, r"\{17\}"),
+        (r"1-4^x/2+36^x/6-100^x/10>0", REAL, r"(-\infty,\frac{1}{2})"),
+        (r"1+2\cdot4^x-12\cdot36^x=0", REAL, r"\{-\frac{1}{2}\}"),
+        // All bases have the common factor 17. Only their ratios need
+        // rational sixteenth roots.
+        (
+            r"1114112^x/2+731794257^x/3-2\cdot2593994140625^x/5=0",
+            REAL,
+            r"\{\frac{1}{16}\}",
+        ),
+    ])
+}
+
+#[test]
+fn a_unique_exponent_level_can_have_multiple_or_missing_preimages() -> Result<()> {
+    const NO_ONE: &str = r"(-\infty,1) \cup (1,\infty)";
+    solves(&[
+        (r"3^{1/x}+4^{1/x}\le5^{1/x}", PUNCTURED, r"(0,\frac{1}{2}]"),
+        (r"3^{x^2-2}+4^{x^2-2}=5^{x^2-2}", REAL, r"\{-2,2\}"),
+        (r"3^{x^2+2}+4^{x^2+2}\ge5^{x^2+2}", REAL, r"\{0\}"),
+        (
+            r"3^{\sqrt{x}}+4^{\sqrt{x}}=5^{\sqrt{x}}",
+            r"[0,\infty)",
+            r"\{4\}",
+        ),
+        (
+            r"3^{x/(x-1)}+4^{x/(x-1)}>5^{x/(x-1)}",
+            NO_ONE,
+            r"(-\infty,1) \cup (2,\infty)",
+        ),
+        (r"2^{(x^2-1)/(x-1)}+3^{(x^2-1)/(x-1)}=5", NO_ONE, r"\{0\}"),
+        (r"2^{(x^2-1)/(x-1)}+3^{(x^2-1)/(x-1)}=13", NO_ONE, EMPTY),
+    ])
+}
+
+#[test]
+fn translated_zeros_in_denominators_keep_their_holes_and_signs() -> Result<()> {
+    const NO_ONE: &str = r"(-\infty,1) \cup (1,\infty)";
+    solves(&[
+        (
+            r"\frac{3}{2^x+3^x-5}+1\ge0",
+            NO_ONE,
+            r"(-\infty,0] \cup (1,\infty)",
+        ),
+        (
+            r"1-\frac{8}{2^x+3^x-5}>0",
+            NO_ONE,
+            r"(-\infty,1) \cup (2,\infty)",
+        ),
+        (r"\frac{8}{2^x+3^x-5}-1>0", NO_ONE, "(1,2)"),
+        (r"\frac{3\cdot2^x}{2^x+3^x-5}+2^x=0", NO_ONE, r"\{0\}"),
+        (r"\frac{3^x-3}{2^x+3^x-5}-1=0", NO_ONE, EMPTY),
+        (r"\frac{2^x+3^x-5}{2^x+3^x-5}=1", NO_ONE, NO_ONE),
+        (r"\frac{1}{(2^x+3^x-5)^2}>0", NO_ONE, NO_ONE),
+    ])
+}
+
+#[test]
+fn replay_requires_the_translated_level_and_its_actual_cut()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    use serde_json::{Value, json};
+    let s = Session::default();
+    let b = &mut s.budget();
+    let c = s.solve(r"3^x+4^x>5^x", b)?;
+    let wire: Value = serde_json::from_str(&c.export(b)?)?;
+    assert_eq!(wire["witness"]["levels"], json!(["2"]));
+    for wrong in [json!([]), json!(["1"]), json!(["-2"]), json!(["3/2"])] {
+        let mut bad = wire.clone();
+        bad["witness"]["levels"] = wrong;
+        let q = Query::solve(&c.statement().left);
+        assert!(
+            s.verify_certificate(q, &bad.to_string(), &mut s.budget())
+                .is_err()
+        );
+    }
+    let mut missing = wire.clone();
+    missing["witness"]["basis"] = json!(["1"]);
+    missing["witness"]["points"] = json!([]);
+    let mut false_cell = wire;
+    false_cell["report"]["cells"][0]["left"] = json!("false");
+    for bad in [missing, false_cell] {
+        let q = Query::solve(&c.statement().left);
+        assert!(
+            s.verify_certificate(q, &bad.to_string(), &mut s.budget())
+                .is_err()
+        );
     }
     Ok(())
 }
