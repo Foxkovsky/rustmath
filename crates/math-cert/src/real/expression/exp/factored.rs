@@ -226,7 +226,7 @@ impl Factored {
             }
         }
         for (n, _) in &self.num {
-            let nd = super::alg::value_defined(n, line, m)?;
+            let nd = value_defined(n, line, m)?;
             for (v, ok) in valid.iter_mut().zip(nd) {
                 *v &= ok;
             }
@@ -255,25 +255,7 @@ impl Factored {
             Some(f) => Some(Value::Factored(Box::new(f))),
             None => super::super::logarithm::try_log_quotient_sum(Op::Subtract, a, b, line, m)?,
         } {
-            let l_def = value_defined(a, line, m)?;
-            let r_def = value_defined(b, line, m)?;
-            let d_signs = diff.signs(line, m)?;
-            m.pay(line.len(), line.len().saturating_mul(8))?;
-            let mut out = Vec::with_capacity(line.len());
-            for i in 0..line.len() {
-                let (l, r) = (l_def[i], r_def[i]);
-                let difference = if l && r {
-                    d_signs[i].ok_or(CertError::CompletenessUnproved)?
-                } else {
-                    0
-                };
-                out.push(OrderingCell {
-                    left: l,
-                    right: r,
-                    difference,
-                });
-            }
-            return Ok(out);
+            return a.compare_difference(b, &diff.signs(line, m)?, line, m);
         } else {
             return super::LinCombo::compare_values(a, b, line, m);
         };
@@ -308,23 +290,6 @@ impl super::Exp {
             return Factored::compare_values(a, b, line, m);
         }
         let diff = Self::combine(Op::Subtract, a, b, line, m)?;
-        let (l_def, r_def) = (value_defined(a, line, m)?, value_defined(b, line, m)?);
-        let d_signs = diff.signs(line, m)?;
-        m.pay(line.len(), line.len().saturating_mul(8))?;
-        (0..line.len())
-            .map(|i| {
-                let (left, right) = (l_def[i], r_def[i]);
-                let difference = if left && right {
-                    d_signs[i].ok_or(CertError::CompletenessUnproved)?
-                } else {
-                    0
-                };
-                Ok(OrderingCell {
-                    left,
-                    right,
-                    difference,
-                })
-            })
-            .collect()
+        a.compare_difference(b, &diff.signs(line, m)?, line, m)
     }
 }

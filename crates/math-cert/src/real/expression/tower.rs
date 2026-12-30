@@ -175,9 +175,18 @@ pub(super) fn signs(
     let mut right = signs(v, prior, line, m)?;
     let mut conflict = false;
     m.pay(line.len(), 0)?;
-    for ((&s, t), z) in left.iter().zip(&mut right).zip(&layer.branch) {
+    for ((s, t), z) in left.iter_mut().zip(&mut right).zip(&layer.branch) {
         *t *= *z;
-        conflict |= s * (*t) < 0;
+        if *s == 0 {
+            // An unresolved absolute value may vanish. Its sign alone
+            // cannot decide a comparison against zero.
+            if *t != 0 && layer.zero_possible {
+                return Err(CertError::TranscendentalSignUnproved);
+            }
+            *s = *t;
+        } else {
+            conflict |= *s * *t < 0;
+        }
     }
     if conflict {
         let uu = product(u, u, prior, m)?;
@@ -188,20 +197,6 @@ pub(super) fn signs(
         for ((s, &t), c) in left.iter_mut().zip(&right).zip(cmp) {
             if *s * t < 0 {
                 *s *= c;
-            } else if *s == 0 {
-                if t != 0 && layer.zero_possible {
-                    return Err(CertError::CompletenessUnproved);
-                }
-                *s = t;
-            }
-        }
-    } else {
-        for (s, t) in left.iter_mut().zip(right) {
-            if *s == 0 {
-                if t != 0 && layer.zero_possible {
-                    return Err(CertError::CompletenessUnproved);
-                }
-                *s = t;
             }
         }
     }

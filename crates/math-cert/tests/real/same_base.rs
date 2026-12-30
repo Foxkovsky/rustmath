@@ -285,3 +285,64 @@ fn unused_evidence_is_checked_and_charged() -> Result {
     assert!(run(&q, &extra).is_err());
     Ok(())
 }
+
+#[test]
+fn compressed_boundary_requires_an_exact_root_of_the_claimed_constant() -> Result {
+    let q = |c| {
+        query(
+            Goal::Solve,
+            vec![program(vec![
+                x(),
+                n("7"),
+                n("20"),
+                apply(Op::Divide, &[1, 2]),
+                apply(Op::Power, &[0, 3]),
+                n(c),
+                apply(Op::Equal, &[4, 5]),
+            ])],
+        )
+    };
+    let w = witness(&["0", "-1048576", "1"], &["0", "1048576"]);
+    use State::{False, True, Undefined};
+    assert_eq!(
+        signs(&run(&q("128"), &w)?),
+        [Undefined, False, False, True, False]
+    );
+    assert!(run(&q("127"), &w).is_err());
+    assert!(run(&q("129"), &w).is_err());
+    Ok(())
+}
+
+#[test]
+fn comparing_huge_powers_requires_the_base_identity_and_both_unit_levels() -> Result {
+    let claim = |coefficient| {
+        query(
+            Goal::Solve,
+            vec![program(vec![
+                x(),
+                n("2000000014"),
+                n("3"),
+                apply(Op::Divide, &[1, 2]),
+                apply(Op::Power, &[0, 3]),
+                n("2000000018"),
+                n("5"),
+                apply(Op::Divide, &[5, 6]),
+                n(coefficient),
+                apply(Op::Negate, &[8]),
+                apply(Op::Multiply, &[0, 9]),
+                apply(Op::Power, &[10, 7]),
+                apply(Op::Equal, &[4, 11]),
+            ])],
+        )
+    };
+    let w = witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]);
+    use State::{False, True};
+    assert_eq!(
+        signs(&run(&claim("1"), &w)?),
+        [False, True, False, True, False, True, False]
+    );
+    assert!(run(&claim("2"), &w).is_err());
+    assert!(run(&claim("1"), &witness(&["0", "-1", "1"], &["0", "1"])).is_err());
+    assert!(run(&claim("1"), &witness(&["0", "1", "1"], &["-1", "0"])).is_err());
+    Ok(())
+}

@@ -399,24 +399,7 @@ impl LinCombo {
         m: &mut Meter<'_>,
     ) -> Result<Vec<OrderingCell>> {
         let diff = Self::combine_add_sub(Op::Subtract, a, b, line, m)?;
-        let (l_def, r_def) = (value_defined(a, line, m)?, value_defined(b, line, m)?);
-        let d_signs = diff.signs(line, m)?;
-        m.pay(line.len(), line.len().saturating_mul(8))?;
-        (0..line.len())
-            .map(|i| {
-                let (left, right) = (l_def[i], r_def[i]);
-                let difference = if left && right {
-                    d_signs[i].ok_or(CertError::CompletenessUnproved)?
-                } else {
-                    0
-                };
-                Ok(OrderingCell {
-                    left,
-                    right,
-                    difference,
-                })
-            })
-            .collect()
+        a.compare_difference(b, &diff.signs(line, m)?, line, m)
     }
 }
 

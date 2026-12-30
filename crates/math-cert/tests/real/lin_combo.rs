@@ -77,7 +77,7 @@ fn lin_combo_rejects_unfactorable_four_term_sum() -> Result {
     let q = query(Goal::Solve, vec![program(unfac)]);
     assert_eq!(
         run(&q, &witness(&["0", "1"], &["0"])),
-        Err(CertError::SumSignUnproved)
+        Err(CertError::TranscendentalSignUnproved)
     );
     Ok(())
 }

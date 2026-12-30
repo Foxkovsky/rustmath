@@ -2,8 +2,7 @@
 //! powers of a single rational base `H(x)` in `math-cert`.
 use super::super::arithmetic::{P, reduce};
 use super::{
-    CertError, Form, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value, radical,
-    restrict,
+    CertError, Meter, Op, OrderingCell, Q, Result, Scalar, SignDomain, Value, radical, restrict,
 };
 
 mod align;
@@ -387,38 +386,8 @@ impl SameBase {
         let Some(diff_sb) = align::try_binary(Op::Subtract, a, b, line, m)? else {
             return Ok(None);
         };
-        let def_of = |v: &Value, m: &mut Meter<'_>| -> Result<Vec<bool>> {
-            match v {
-                Value::SameBase(sb) => sb.defined_mask(line, m),
-                Value::Scalar(s) if s.form == Form::PLAIN => {
-                    let mut valid = s.valid.clone();
-                    restrict(&mut valid, &line.signs(&s.q, m)?);
-                    Ok(valid)
-                }
-                Value::Radical(r) => Ok(r.scale.iter().map(|&s| s != 0).collect()),
-                _ => Ok(v.signs(line, m)?.into_iter().map(|s| s.is_some()).collect()),
-            }
-        };
-        let left_def = def_of(a, m)?;
-        let right_def = def_of(b, m)?;
-        let diff_signs = diff_sb.signs(line, m)?;
-        m.pay(line.len(), line.len().saturating_mul(16))?;
-        let mut out = Vec::with_capacity(line.len());
-        for i in 0..line.len() {
-            let l = left_def[i];
-            let r = right_def[i];
-            let difference = if l && r {
-                diff_signs[i].ok_or(CertError::CompletenessUnproved)?
-            } else {
-                0
-            };
-            out.push(OrderingCell {
-                left: l,
-                right: r,
-                difference,
-            });
-        }
-        Ok(Some(out))
+        a.compare_difference(b, &diff_sb.signs(line, m)?, line, m)
+            .map(Some)
     }
 }
 

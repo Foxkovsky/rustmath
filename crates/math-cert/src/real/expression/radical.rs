@@ -186,11 +186,11 @@ impl Radical {
                 }
                 (branch, false)
             }
-            Err(CertError::UnsupportedOperator | CertError::CompletenessUnproved)
-                if abs && relaxed_abs =>
-            {
-                (self.scale.clone(), true)
-            }
+            Err(
+                CertError::UnsupportedOperator
+                | CertError::CompletenessUnproved
+                | CertError::TranscendentalSignUnproved,
+            ) if abs && relaxed_abs => (self.scale.clone(), true),
             Err(e) => return Err(e),
         };
         let square = product(

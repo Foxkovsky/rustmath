@@ -26,7 +26,7 @@ use alg::{
 pub(super) use factored::Factored;
 pub(super) use lin_combo::LinCombo;
 use poly::{
-    MAX_ALIGN_SCALE, exact_log_int, factor_exp_poly, gcd_compress, poly_bits_ok, primitive_base,
+    MAX_ALIGN_SCALE, exact_log_int, gcd_compress, poly_bits_ok, power_cuts, primitive_base,
     push_guard, rat_poly_int_power, rat_pow_checked, strip_zero_roots, unit_monomial,
 };
 pub(super) use surd::SurdExp;
@@ -400,14 +400,7 @@ impl Exp {
             return Ok(());
         }
         for p in std::iter::once(&self.den).chain(&self.guards) {
-            let Some((roots, _)) = factor_exp_poly(p, &self.ratio_base, b)? else {
-                return Err(Error::Unsupported("exponential hole not algebraic"));
-            };
-            for (m, _) in roots {
-                cover.level(Q::from(m), b)?;
-                let target = const_alg(Q::from(m));
-                cover.compare(&self.ratio_exp, &target, b)?;
-            }
+            power_cuts(cover, p, &self.ratio_base, &self.ratio_exp, b)?;
         }
         Ok(())
     }
@@ -417,20 +410,19 @@ impl Exp {
         if self.invalid || self.num.is_zero() || self.ratio_base.is_one() {
             return Ok(());
         }
-        let Some((roots, _)) = factor_exp_poly(&self.num, &self.ratio_base, b)? else {
-            return Err(Error::Unsupported("exponential root not algebraic"));
-        };
-        for (m, _) in roots {
-            cover.level(Q::from(m), b)?;
-            let target = const_alg(Q::from(m));
-            cover.compare(&self.ratio_exp, &target, b)?;
-        }
-        Ok(())
+        power_cuts(cover, &self.num, &self.ratio_base, &self.ratio_exp, b)
     }
 
     pub(super) fn compare(cover: &mut Cover, a: &Item, d: &Item, b: &mut Budget) -> Result<()> {
         if matches!(a, Item::Factored(_)) || matches!(d, Item::Factored(_)) {
             return Factored::compare(cover, a, d, b);
+        }
+        // Replay checks each source domain before using their difference.
+        // Alignment can change the exponent and its required power cuts.
+        for value in [a, d] {
+            if let Item::Exp(e) = value {
+                e.domain_cuts(cover, b)?;
+            }
         }
         let diff = Self::combine(cover, op::SUB, a, d, b)?;
         match diff {

@@ -25,16 +25,17 @@ pub(in crate::real) fn coordinates(
     Ok(levels)
 }
 
-pub(super) fn rational_order(poly: &[Q], z: &Q, m: &mut Meter<'_>) -> Result<Option<usize>> {
-    if m.eval(poly, z)? != 0 {
-        return Ok(None);
-    }
-    let mut derivative = m.derivative(poly)?;
-    for n in 1..poly.len() {
-        if m.eval(&derivative, z)? != 0 {
-            return Ok(Some(n));
+// Order of vanishing and the sign immediately to the right. To the
+// left, odd order reverses the sign. Non-roots have order zero.
+pub(super) fn local_sign(poly: &[Q], z: &Q, m: &mut Meter<'_>) -> Result<(usize, i8)> {
+    let mut derivative = None;
+    for order in 0..poly.len() {
+        let p = derivative.as_deref().unwrap_or(poly);
+        let sign = m.eval(p, z)?;
+        if sign != 0 {
+            return Ok((order, sign));
         }
-        derivative = m.derivative(&derivative)?;
+        derivative = Some(m.derivative(p)?);
     }
     Err(CertError::CompletenessUnproved)
 }

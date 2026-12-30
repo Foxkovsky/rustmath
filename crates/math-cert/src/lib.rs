@@ -63,8 +63,8 @@ pub enum CertError {
     NonCanonicalWitness,
     /// Expression operator outside the active route's allowed fragment.
     UnsupportedOperator,
-    /// Neither the ordering nor individual term signs determine a sum's sign.
-    SumSignUnproved,
+    /// The available bounds do not determine the sign of a transcendental expression.
+    TranscendentalSignUnproved,
     /// Base set outside the route's certified domain.
     UnsupportedBaseSet,
     /// Unexpected non-empty assumptions or domain restrictions on a pure identity route.

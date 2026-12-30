@@ -197,15 +197,62 @@ pub(in crate::real::expression) fn eval_exp_poly(
         m,
         |level, m| {
             let (n, d) = level.exponent()?;
-            if d != 1 || n.unsigned_abs() > 128 {
+            if d > 2 {
                 return Ok(None);
             }
-            m.pay(n.unsigned_abs() as usize, 0)?;
-            let Some(z) = rat_pow_checked(r, n, m)? else {
+            let k = n.div_euclid(i64::from(d));
+            let Some((order, left)) = at_power(p, r, k, m)? else {
                 return Ok(None);
             };
-            levels::rational_order(p, &z, m)
+            if d == 1 {
+                return Ok(Some(order));
+            }
+            // Half-integers label disjoint open gaps between consecutive
+            // powers. A sign change gives at least one root. The global
+            // distinct-root count then forces exactly one, of odd order.
+            let Some((mult, right)) = at_power(p, r, k + 1, m)? else {
+                return Ok(None);
+            };
+            let before = if mult.is_multiple_of(2) {
+                right
+            } else {
+                -right
+            };
+            Ok((left != before).then_some(1))
         },
-        |level, m| levels::compare_exponent(ratio_exp, level, line, m),
+        |level, m| {
+            let (n, d) = level.exponent()?;
+            if d == 1 {
+                return levels::compare_exponent(ratio_exp, level, line, m);
+            }
+            let k = n.div_euclid(2);
+            let low = Q::from_pair(k, 1, m.bits())?;
+            let high = Q::from_pair(k + 1, 1, m.bits())?;
+            let mut signs = levels::compare_exponent(ratio_exp, &low, line, m)?;
+            let upper = levels::compare_exponent(ratio_exp, &high, line, m)?;
+            if signs.len() != upper.len() {
+                return Err(CertError::CompletenessUnproved);
+            }
+            for (slot, hi) in signs.iter_mut().zip(upper) {
+                *slot = match (*slot, hi) {
+                    (None, None) => None,
+                    (Some(-1 | 0), Some(-1)) => Some(-1),
+                    (Some(1), Some(0 | 1)) => Some(1),
+                    _ => return Err(CertError::TranscendentalSignUnproved),
+                };
+            }
+            Ok(signs)
+        },
     )
+}
+
+fn at_power(p: &[Q], r: &Q, k: i64, m: &mut Meter<'_>) -> Result<Option<(usize, i8)>> {
+    if k.unsigned_abs() > 128 {
+        return Ok(None);
+    }
+    m.pay(k.unsigned_abs() as usize, 0)?;
+    let Some(z) = rat_pow_checked(r, k, m)? else {
+        return Ok(None);
+    };
+    levels::local_sign(p, &z, m).map(Some)
 }

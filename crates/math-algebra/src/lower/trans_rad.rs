@@ -4,7 +4,7 @@ use super::exp::Exp;
 use super::exp::alg::{
     alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg, copy_alg,
 };
-use super::exp::poly::{factor_exp_poly, primitive_base};
+use super::exp::poly::{power_cuts, primitive_base};
 use super::logarithm::poly::factor_log_poly;
 use super::logarithm::{LogBase, LogRat};
 use super::tower::Quotient;
@@ -147,16 +147,7 @@ impl TransCoord {
                 if ratio_base.is_one() {
                     return Ok(());
                 }
-                let Some((roots, _)) = factor_exp_poly(poly, ratio_base, b)? else {
-                    return Err(Error::Unsupported(
-                        "exponential radical polynomial has non-algebraic roots",
-                    ));
-                };
-                for (m, _) in roots {
-                    cover.level(Q::from(m), b)?;
-                    cover.compare(ratio_exp, &const_alg(Q::from(m)), b)?;
-                }
-                Ok(())
+                power_cuts(cover, poly, ratio_base, ratio_exp, b)
             }
         }
     }

@@ -407,7 +407,11 @@ fn trans_rad_factored_trap_and_abs_zero_possible_fail_closed() -> Result {
     let qg = query(Goal::Solve, vec![program(g)]);
     assert_eq!(
         run(&qg, &witness(&["2", "-3", "1"], &["1", "2"])),
-        Err(CertError::CompletenessUnproved)
+        Err(CertError::TranscendentalSignUnproved)
+    );
+    assert_eq!(
+        run(&qg, &with_levels(&["3/2"], &["2", "-3", "1"], &["1", "2"])),
+        Err(CertError::TranscendentalSignUnproved)
     );
     Ok(())
 }

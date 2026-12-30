@@ -223,7 +223,7 @@ impl Family {
                         Some(1) => pos,
                         _ => return Err(CertError::CompletenessUnproved),
                     }
-                    .ok_or(CertError::SumSignUnproved)?,
+                    .ok_or(CertError::TranscendentalSignUnproved)?,
                 )
             } else {
                 None
@@ -277,7 +277,7 @@ pub(super) fn signs(
         }
     }
     if conflict {
-        return Err(CertError::SumSignUnproved);
+        return Err(CertError::TranscendentalSignUnproved);
     }
     Ok(result)
 }

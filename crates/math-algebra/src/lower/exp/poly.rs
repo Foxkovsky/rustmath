@@ -1,14 +1,14 @@
 //! Polynomial arithmetic and exact positive-root factoring on `(0, +inf)`
 //! for checked exponential (`r^{f(x)}`) and variable-base (`u(x)^{f(x)}`) terms.
 use super::super::same_base::positive_root_count;
-use super::super::{Budget, Error, Poly, Q, Result};
+use super::super::{Budget, Cover, Error, Item, Poly, Q, Result};
 use malachite::base::num::arithmetic::traits::Gcd;
 
 pub(super) const MAX_EXP_DEG: usize = 16;
 pub(super) const MAX_ALIGN_SCALE: u32 = 16;
 pub(super) const MAX_SHIFT: i64 = 32;
 pub(super) const MAX_EXP_BITS: usize = 256;
-pub(super) const MAX_POWER_ROOT_STEPS: usize = 128;
+const MAX_POWER_ROOT_STEPS: i64 = 128;
 
 pub(super) fn parse_affine_align(alpha: &Q, beta: &Q) -> Option<(i64, u32, i64)> {
     let beta_int = beta.integer()?;
@@ -135,98 +135,98 @@ pub(in crate::lower) fn divide_root(
     Ok((p, mult))
 }
 
-pub(super) type ExpFactor = (Vec<(i64, usize)>, i8);
-
-fn scan_power_roots(
-    rem: &mut Poly,
-    step_base: &Q,
-    dir: i64,
-    bound: &Q,
-    bit_limit: usize,
-    roots: &mut Vec<(i64, usize)>,
+// The left and right limits of the sign may differ at an exact power.
+// Divide at that point only. In particular a double root still needs a cut.
+fn sides(
+    p: &Poly,
+    z: &Q,
     b: &mut Budget,
-) -> Result<()> {
-    let mut pow = step_base.clone();
-    let mut m = dir;
-    let mut steps = 0usize;
-    while !rem.is_constant() && pow.bits() <= bit_limit && steps < MAX_POWER_ROOT_STEPS {
-        steps += 1;
-        let in_range = if dir > 0 {
-            pow <= *bound
-        } else {
-            pow >= *bound
-        };
-        if !in_range {
-            break;
-        }
-        b.work(1)?;
-        let (next, mult) = divide_root(std::mem::replace(rem, Poly::zero()), &pow, b)?;
-        *rem = next;
-        if mult > 0 {
-            roots.push((m, mult));
-        }
-        pow = pow.mul(step_base, b)?;
-        m += dir;
+) -> Result<(bool, std::cmp::Ordering, std::cmp::Ordering)> {
+    let v = p.eval(z, b)?;
+    if !v.is_zero() {
+        return Ok((false, v.sign(), v.sign()));
     }
-    Ok(())
+    let (rest, order) = divide_root(p.clone(), z, b)?;
+    let right = rest.eval(z, b)?.sign();
+    let left = if order.is_multiple_of(2) {
+        right
+    } else {
+        right.reverse()
+    };
+    Ok((true, left, right))
 }
 
-/// Factors a nonzero polynomial `p(t)` with respect to primitive `r > 1`:
-/// extracts every root `t = r^m` (`m in Z`) with multiplicity, and succeeds
-/// iff the remaining cofactor has zero roots on `(0, +inf)`.
-pub(in crate::lower) fn factor_exp_poly(
-    p: &Poly,
-    r: &Q,
-    b: &mut Budget,
-) -> Result<Option<ExpFactor>> {
+fn power_levels(p: &Poly, r: &Q, b: &mut Budget) -> Result<Vec<(i64, i64)>> {
     if p.is_zero() || *r <= Q::one() {
-        return Ok(None);
+        return Err(Error::Unsupported("invalid exponential polynomial"));
     }
-    let (_, mut rem) = strip_zero_roots(p);
-    if rem.is_constant() {
-        let s = match rem.coefficient(0).sign() {
-            std::cmp::Ordering::Less => -1,
-            std::cmp::Ordering::Equal => 0,
-            std::cmp::Ordering::Greater => 1,
+    let (_, p) = strip_zero_roots(p);
+    let count = match p.degree() {
+        Some(0) => 0,
+        Some(1) => usize::from(p.coefficient(0).sign() != p.coefficient(1).sign()),
+        _ => positive_root_count(&p.square_free(b)?, b)?,
+    };
+    let mut cuts = Vec::new();
+    if count == 0 {
+        return Ok(cuts);
+    }
+    let (root, left, right) = sides(&p, &Q::one(), b)?;
+    if root {
+        cuts.push((0, 0));
+    }
+    for dir in [1, -1] {
+        if cuts.len() == count {
+            break;
+        }
+        let (step, bound, mut prev) = if dir > 0 {
+            (r.clone(), cauchy_bound(&p, b)?, right)
+        } else {
+            (Q::one().div(r, b)?, inv_cauchy_bound(&p, b)?, left)
         };
-        return Ok(Some((Vec::new(), s)));
-    }
-    let bit_limit = rem
-        .coefficients()
-        .iter()
-        .map(Q::bits)
-        .max()
-        .unwrap_or(0)
-        .saturating_mul(2)
-        .saturating_add(16)
-        .min(MAX_EXP_BITS);
-    let mut roots = Vec::new();
-    let (next, m0) = divide_root(rem, &Q::one(), b)?;
-    rem = next;
-    if m0 > 0 {
-        roots.push((0, m0));
-    }
-    if !rem.is_constant() {
-        let upper = cauchy_bound(&rem, b)?;
-        scan_power_roots(&mut rem, r, 1, &upper, bit_limit, &mut roots, b)?;
-    }
-    if !rem.is_constant() {
-        let lower = inv_cauchy_bound(&rem, b)?;
-        let r_inv = Q::one().div(r, b)?;
-        scan_power_roots(&mut rem, &r_inv, -1, &lower, bit_limit, &mut roots, b)?;
-    }
-    if !rem.is_constant() {
-        let sf = rem.square_free(b)?;
-        if positive_root_count(&sf, b)? > 0 {
-            return Ok(None);
+        let mut z = Q::one();
+        for i in 1..=MAX_POWER_ROOT_STEPS {
+            z = z.mul(&step, b)?;
+            if z.bits() > MAX_EXP_BITS {
+                break;
+            }
+            let k = i * dir;
+            let (exact, l, h) = sides(&p, &z, b)?;
+            let (near, far) = if dir > 0 { (l, h) } else { (h, l) };
+            if prev != near {
+                cuts.push((k - dir, k));
+            }
+            if exact {
+                cuts.push((k, k));
+            }
+            if cuts.len() == count || (dir > 0 && z >= bound) || (dir < 0 && z <= bound) {
+                break;
+            }
+            prev = far;
         }
     }
-    let rem_sign = match rem.eval(&Q::one(), b)?.sign() {
-        std::cmp::Ordering::Less => -1,
-        std::cmp::Ordering::Equal => 0,
-        std::cmp::Ordering::Greater => 1,
-    };
-    Ok(Some((roots, rem_sign)))
+    if cuts.len() != count {
+        return Err(Error::Unsupported("unresolved exponential roots"));
+    }
+    Ok(cuts)
+}
+
+pub(in crate::lower) fn power_cuts(
+    cover: &mut Cover,
+    p: &Poly,
+    r: &Q,
+    f: &Item,
+    b: &mut Budget,
+) -> Result<()> {
+    for (lo, hi) in power_levels(p, r, b)? {
+        // Equal endpoints denote an exact level. A half integer labels
+        // an open gap whose entire interior replay must exclude.
+        cover.level(Q::ratio(lo + hi, 2)?, b)?;
+        cover.compare(f, &super::alg::const_alg(Q::from(lo)), b)?;
+        if lo != hi {
+            cover.compare(f, &super::alg::const_alg(Q::from(hi)), b)?;
+        }
+    }
+    Ok(())
 }
 
 /// Evaluates `P(c * t^u)` as `t^shift * Q(t)` with `Q(t)` a polynomial of degree <= `MAX_EXP_DEG`.

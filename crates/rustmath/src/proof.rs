@@ -226,9 +226,9 @@ impl Session {
         // Sign rules on a proposed partition can be inconclusive. This is
         // a search failure only here. External replay rejects such a proof.
         let report = match replay(&request, None, &witness, b) {
-            Err(Error::Evidence(CertError::SumSignUnproved)) => {
+            Err(Error::Evidence(CertError::TranscendentalSignUnproved)) => {
                 return Err(Error::Unsupported(
-                    "undetermined sign of a transcendental sum",
+                    "undetermined sign of a transcendental expression",
                 ));
             }
             result => result?,

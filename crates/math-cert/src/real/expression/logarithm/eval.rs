@@ -170,7 +170,7 @@ impl LogRat {
             poly.last().map_or(0, Q::sign_i8),
             line,
             m,
-            |q, m| levels::rational_order(poly, q, m),
+            |q, m| Ok(Some(levels::local_sign(poly, q, m)?.0)),
             |level, m| {
                 let (p, q) = level.exponent()?;
                 Self::eval_root_sign_on(base, arg_num, arg_den, p, q, line, m)

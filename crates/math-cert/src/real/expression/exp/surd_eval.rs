@@ -178,25 +178,7 @@ impl SurdExp {
         {
             return s.compare_quad_const(&ca, &cb, -1, line, m);
         }
-        let l_def = alg_defined_mask(lhs, line, m)?;
-        let r_def = alg_defined_mask(rhs, line, m)?;
         let diff = Self::combine(Op::Subtract, lhs, rhs, line, m)?;
-        let ds = diff.signs(line, m)?;
-        m.pay(line.len(), line.len().saturating_mul(8))?;
-        (0..line.len())
-            .map(|i| {
-                let (left, right) = (l_def[i], r_def[i]);
-                let difference = if left && right {
-                    ds[i].ok_or(CertError::CompletenessUnproved)?
-                } else {
-                    0
-                };
-                Ok(OrderingCell {
-                    left,
-                    right,
-                    difference,
-                })
-            })
-            .collect()
+        lhs.compare_difference(rhs, &diff.signs(line, m)?, line, m)
     }
 }

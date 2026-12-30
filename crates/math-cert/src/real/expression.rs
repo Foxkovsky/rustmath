@@ -297,6 +297,42 @@ fn finish_program(root: Value, differentiate: bool, m: &mut Meter<'_>) -> Result
 }
 
 impl Value {
+    // A simplified difference supplies only signs. Each original operand
+    // supplies its own domain, including holes lost during cancellation.
+    fn compare_difference(
+        &self,
+        r: &Value,
+        signs: &[Option<i8>],
+        line: &dyn SignDomain,
+        m: &mut Meter<'_>,
+    ) -> Result<Vec<OrderingCell>> {
+        let lhs = exp::alg::value_defined(self, line, m)?;
+        let rhs = exp::alg::value_defined(r, line, m)?;
+        if [lhs.len(), rhs.len(), signs.len()]
+            .iter()
+            .any(|&n| n != line.len())
+        {
+            return Err(CertError::CompletenessUnproved);
+        }
+        m.pay(line.len(), line.len().saturating_mul(8))?;
+        lhs.into_iter()
+            .zip(rhs)
+            .zip(signs)
+            .map(|((left, right), sign)| {
+                let difference = if left && right {
+                    sign.ok_or(CertError::CompletenessUnproved)?
+                } else {
+                    0
+                };
+                Ok(OrderingCell {
+                    left,
+                    right,
+                    difference,
+                })
+            })
+            .collect()
+    }
+
     pub(in crate::real) fn signs(
         &self,
         line: &dyn SignDomain,

@@ -58,7 +58,7 @@ pub struct Witness {
     pub points: Vec<Point>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub power_images: Vec<PowerImage>,
-    /// Strictly increasing candidates for log values and exponential exponents.
+    /// Ordered root levels, including half-integer labels for gaps between rational powers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<String>,
     /// Candidates for affine slopes and ratios of powers of a common quadratic base.

@@ -5,6 +5,26 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Excluding unreachable thresholds between powers
+
+Against `d6a236a1`, common handling of numerator, denominator and
+radical cuts removed 17 producer lines. Combining the domain checks
+for comparisons brought `math-cert/src` from 19,128 to 19,079 lines
+including the new sign rule. The package closure stayed at 23.
+The fixed set of 7,941 requests gained one certified solution, from
+1,108 to 1,109. The previous statements and conclusions all matched.
+Two absolute values received more cuts. Their truth and definedness
+agreed on all 14 points and intervals of the combined partitions.
+
+Runs with seeds 301230 and 301231 each generated 900 cases. Of these
+810 gained certificates and 90 deliberately placed the exponent in
+the unresolved interval and remained unsupported. All 4,590 reported
+cells per run agreed with the independent signs. The reference used
+`(u+1)²/(4u)` for odd powers `u=(x−a)^n`. Its values are at most zero
+for negative `u` and at least one for positive `u`, with the endpoints
+attained at `−1` and `1`. The tests included endpoint roots, repeated
+factors, shifts, absolute values and the original hole at `x=a`.
+
 ## Common powers of quadratic bases
 
 Replacing the small power scan and special handling of 2 and 3 with

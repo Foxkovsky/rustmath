@@ -519,7 +519,7 @@ total weight. For example, `7^t − 5^t + 3^t − 2^t` has the sign of
 `t`. A mixed sum outside this family can still be checked cell by cell
 when all its nonzero terms have the same sign.
 
-An inconclusive sign test returns `SumSignUnproved`. The solver
+An inconclusive sign test returns `TranscendentalSignUnproved`. The solver
 reports this as unsupported when trying its own partition. Verification
 of external evidence rejects it. A missing sign boundary, malformed
 witness or exhausted budget remains a separate failure.
@@ -536,8 +536,29 @@ For a polynomial `P(z)` of a logarithm, test `z=q`. For an exponential
 `z=r^f` with normalized base `r>1`, test `z=r^q` at integer levels.
 Replay uses `|q| ≤ 128` for rational bases and `|q| ≤ 16` for quadratic
 irrational bases, subject to arithmetic limits. These maps are injective.
-A candidate contributes a root only after exact substitution. Its
-multiplicity is the order of the first nonzero derivative of `P` there.
+An exact hit must pass substitution. Its multiplicity is the order
+of the first nonzero derivative of `P` there.
+
+For a rational exponential base, `q = k + 1/2` can also label the
+**open interval** `(r^k, r^(k+1))`. The label makes no assertion
+about the value at the midpoint. Both integer exponents must be in
+range. At each end evaluate successive derivatives of `P` starting
+with order zero. The first nonzero sign gives the right-hand sign.
+At the upper end reverse this sign for odd order to get the left-hand
+sign. Only a change of sign between the two interiors counts as a hit.
+It proves at least one root inside. The open intervals are pairwise
+disjoint and contain no integer-power hit. Thus reaching the independent
+root count below proves there is exactly one distinct root in each
+accepted interval. Its multiplicity is odd.
+
+On every cell where `f` is defined, prove `f ≤ k` or `f ≥ k+1` by
+both endpoint comparisons. The sign of the difference from the
+interior root is respectively negative or positive. Endpoints themselves
+can be separate roots, including repeated ones. If the exponent enters
+the gap, this inference is unavailable. The solver can still compare
+an absolute value through its square when the unresolved branch's
+possible zeros do not affect that comparison. It cannot infer strict
+positivity from the branch alone.
 
 For nonzero rational polynomials the checker counts distinct roots by
 Sturm on the real line for a logarithm and on the positive half-line
@@ -556,7 +577,7 @@ and `P=z−r`, the other positive root `2−√2` needs no power level.
 The number of distinct hits must reach this independent count. Start
 with the sign of the leading coefficient and multiply by the sign of
 each difference from a root raised to its multiplicity. For powers
-this uses the comparison of `f` with `q`. For logarithms it accounts
+this uses the exact level or the two endpoint comparisons. For logarithms it accounts
 for the direction of the base. This gives zero at roots of either
 parity and preserves the original domain. A missing root or a failed
 comparison prevents certification. No factor search runs in this rule.

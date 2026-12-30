@@ -1,5 +1,5 @@
 //! Unified checked logarithms in `math-cert`: `LogRat` with `LogProd` fallback.
-use super::exp::alg::{alg_binary, alg_scale, const_alg, intersect_valid, value_defined};
+use super::exp::alg::{alg_binary, alg_scale, const_alg, intersect_valid};
 use super::exp::poly::exact_log_int;
 use super::{CertError, Meter, Op, OrderingCell, Q, Result, SignDomain, Value};
 
@@ -61,33 +61,6 @@ fn mask_cells(cells: &mut [OrderingCell], mask: &[bool], is_left: bool) {
             cell.difference = 0;
         }
     }
-}
-
-fn cells_from_diff(
-    l: &Value,
-    r: &Value,
-    d_signs: &[Option<i8>],
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<Vec<OrderingCell>> {
-    let l_def = value_defined(l, line, m)?;
-    let r_def = value_defined(r, line, m)?;
-    m.pay(line.len(), line.len().saturating_mul(8))?;
-    (0..line.len())
-        .map(|i| {
-            let (ld, rd) = (l_def[i], r_def[i]);
-            let difference = if ld && rd {
-                d_signs[i].ok_or(CertError::CompletenessUnproved)?
-            } else {
-                0
-            };
-            Ok(OrderingCell {
-                left: ld,
-                right: rd,
-                difference,
-            })
-        })
-        .collect()
 }
 
 impl Log {
@@ -198,7 +171,7 @@ impl Log {
     ) -> Result<Vec<OrderingCell>> {
         if let Some(diff) = LogRat::combine_value(Op::Subtract, l, r, line, m)? {
             let d_signs = diff.eval_signs(line, m)?;
-            return cells_from_diff(l, r, &d_signs, line, m);
+            return l.compare_difference(r, &d_signs, line, m);
         }
         if let Some((c, l_def)) = const_log_rat(l, line, m)? {
             let mut cells = const_alg(c, line).compare(r, line, m)?;
@@ -220,7 +193,7 @@ impl Log {
         }
         if let Some(diff) = quotient::try_log_quotient_sum(Op::Subtract, l, r, line, m)? {
             let d_signs = diff.signs(line, m)?;
-            return cells_from_diff(l, r, &d_signs, line, m);
+            return l.compare_difference(r, &d_signs, line, m);
         }
         super::exp::LinCombo::compare_values(l, r, line, m)
     }

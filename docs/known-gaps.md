@@ -51,6 +51,14 @@ that conjugate as the target instead would require a nonintegral
 exponent outside this rule. The integer search for quadratic powers
 extends to magnitude 16 in the normalized base.
 
+For rational bases, a root between consecutive powers can be
+excluded from the exponent image by [checked endpoint bounds](CERTIFICATES.md#checked-root-coordinates).
+For example `(1/2)^(x²−2) ≤ 4 < 6`. The test allows one distinct
+root of odd multiplicity per open interval between powers. It cannot
+locate an interior threshold that the exponent might attain. If a
+denominator might vanish there, the solver must also decline a
+cancellation that would erase the hole.
+
 For [sums of positive powers](CERTIFICATES.md#sums-of-positive-powers)
 the common-coordinate rule handles up to nine collected terms,
 a slope denominator LCM up to 16, integral shifts of magnitude at
