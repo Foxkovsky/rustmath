@@ -149,6 +149,15 @@ impl LogRat {
                 return Ok(Some(hit));
             }
         }
+        if degrees.is_some()
+            && let LogBase::Alg(a) = base
+        {
+            b.work(1)?;
+            if let Some(hit) = super::reduce_var::shifted_relation(a, a1, a2, b)? {
+                cover.power_relation(hit, b)?;
+                return Ok(Some(hit));
+            }
+        }
         Ok(None)
     }
 

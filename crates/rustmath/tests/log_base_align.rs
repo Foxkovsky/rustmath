@@ -313,3 +313,129 @@ fn positive_branch_is_required_even_after_squaring()
     assert!(s.verify_certificate(q, &wire.to_string(), b).is_err());
     Ok(())
 }
+
+#[test]
+fn signed_shifts_leave_an_exact_logarithmic_residual() -> Result<()> {
+    const POS: &str = r"(0,1) \cup (1,\infty)";
+    solves(&[
+        (r"\log_x(x^7(x+1))\cdot\log_{x+1}x=1", POS, r"\varnothing"),
+        (r"\log_x(x^{16}(x+1))\cdot\log_{x+1}x>1", POS, r"(1,\infty)"),
+        (r"\log_x((x+1)/x^7)\cdot\log_{x+1}x\ge1", POS, r"(0,1)"),
+        (r"\log_x(x^6/(x+1))+\log_x(x+1)=6", POS, POS),
+        (
+            r"\log_{x/(x-1)}((x/(x-1))^4(x+2))\cdot\log_{x+2}(x/(x-1))>1",
+            r"(-2,-1) \cup (-1,0) \cup (1,\infty)",
+            r"(-2,-1) \cup (1,\infty)",
+        ),
+    ])
+}
+
+#[test]
+fn reducing_a_shift_preserves_all_original_exclusions() -> Result<()> {
+    const HOLE: &str = r"(0,1) \cup (1,2) \cup (2,\infty)";
+    solves(&[
+        (r"\log_x((x^2-4)/(x-2)\cdot x^6)-\log_x(x+2)=6", HOLE, HOLE),
+        (
+            r"\log_x(x^4\cdot((x-1)/x))-\log_x((x-1)/x)=4",
+            r"(1,\infty)",
+            r"(1,\infty)",
+        ),
+        (
+            r"\log_x((x-1)/(x^7(x-2)))+7=\log_x((x-1)/(x-2))",
+            r"(0,1) \cup (2,\infty)",
+            r"(0,1) \cup (2,\infty)",
+        ),
+    ])
+}
+
+#[test]
+fn reciprocal_coordinates_can_have_two_independent_offsets() -> Result<()> {
+    const D: &str = r"(0,1) \cup (1,4) \cup (4,5)";
+    let point = r"\{\frac{5}{2}\}";
+    solves(&[
+        (r"\log_x(x^5(5-x)^2)+\log_{5-x}((5-x)^3 x^2)=12", D, point),
+        (r"\log_x((5-x)^3/x^4)+\log_{5-x}(x^3/(5-x)^7)=-5", D, point),
+        (
+            r"\log_{x^2}(x^3(5-x)^5)+\log_{(5-x)^2}(x^5(5-x)^3)=8",
+            D,
+            point,
+        ),
+        (
+            r"\log_x(x^5(5-x)^2)+\log_{5-x}((5-x)^3 x^2)\le12",
+            D,
+            r"(0,1) \cup \{\frac{5}{2}\} \cup (4,5)",
+        ),
+    ])
+}
+
+#[test]
+fn shifted_relations_export_and_reject_tampering()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let s = Session::default();
+    let b = &mut s.budget();
+    // t = log_x(5-x): the two coordinates are 5 + 2t and 3 + 2/t, so
+    // 8 + 2t + 2/t = 12 forces t = 1, i.e. 5 - x = x, hence x = 5/2.
+    let c = s.solve(r"\log_x(x^5(5-x)^2)+\log_{5-x}((5-x)^3 x^2)=12", b)?;
+    assert_eq!(c.conclusion().domain, r"(0,1) \cup (1,4) \cup (4,5)");
+    assert_eq!(
+        c.conclusion().solutions.as_deref(),
+        Some(r"\{\frac{5}{2}\}")
+    );
+    let wire: Value = serde_json::from_str(&c.export(b)?)?;
+    let relations = wire["witness"]["power_relations"]
+        .as_array()
+        .ok_or("missing power_relations")?;
+    let has = |p: i64, k: i64, q: u32| relations.iter().any(|r| r == &json!([p, k, q]));
+    assert!(has(2, 3, 1), "{relations:?}");
+    assert!(has(2, 5, 1), "{relations:?}");
+
+    // Any forged relation set must fail independent replay.
+    let q = Query::solve(&c.statement().left);
+    for (label, proposals) in [
+        ("mutate p", json!([[3, 3, 1], [2, 5, 1]])),
+        ("mutate k", json!([[2, 4, 1], [2, 5, 1]])),
+        ("mutate q", json!([[2, 3, 2], [2, 5, 1]])),
+        ("drop a hint", json!([[2, 3, 1]])),
+        ("empty hints", json!([])),
+        ("out-of-range |k|", json!([[2, 17, 1], [2, 5, 1]])),
+    ] {
+        let mut bad = wire.clone();
+        bad["witness"]["power_relations"] = proposals;
+        assert!(
+            s.verify_certificate(q, &bad.to_string(), b).is_err(),
+            "{label}"
+        );
+    }
+
+    // A constant multiplier 2 breaks the exact identity: the shifted
+    // relation [2,5,1] no longer holds, so this must not certify.
+    // Refusing to produce any certificate also fails closed.
+    if let Ok(checked) = s.solve(r"\log_x(2x^5(5-x)^2)+\log_{5-x}((5-x)^3 x^2)=12", b) {
+        assert_ne!(checked.conclusion().status, Status::Certified);
+    }
+    Ok(())
+}
+
+#[test]
+fn shifted_relations_cover_squared_bases_and_negative_shifts()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let s = Session::default();
+    let b = &mut s.budget();
+
+    // Squared bases give q = 2 with a nonzero shift.
+    let c2 = s.solve(r"\log_{x^2}(x^3(5-x)^5)+\log_{(5-x)^2}(x^5(5-x)^3)=8", b)?;
+    let wire2: Value = serde_json::from_str(&c2.export(b)?)?;
+    let rel2 = wire2["witness"]["power_relations"]
+        .as_array()
+        .ok_or("missing power_relations")?;
+    assert!(rel2.iter().any(|r| r == &json!([5, 3, 2])), "{rel2:?}");
+
+    // A negative shift keeps the same exact coordinate identity.
+    let c3 = s.solve(r"\log_x((5-x)^3/x^4)+\log_{5-x}(x^3/(5-x)^7)=-5", b)?;
+    let wire3: Value = serde_json::from_str(&c3.export(b)?)?;
+    let rel3 = wire3["witness"]["power_relations"]
+        .as_array()
+        .ok_or("missing power_relations")?;
+    assert!(rel3.iter().any(|r| r == &json!([3, -4, 1])), "{rel3:?}");
+    Ok(())
+}

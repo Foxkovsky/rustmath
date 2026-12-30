@@ -1,11 +1,11 @@
 //! Independent checked variable-base logarithm reduction (`arg^q / base^p == 1`
 //! or `r^{pg/qg}`, `log_b(b^k * rem) = k + log_b(rem)`) and `VarExp` power-aligned
 //! RHS / power-log collapse in `math-cert`.
+use super::super::super::arithmetic::reduce;
 use super::super::exp::alg::{
     alg_binary, alg_constant_value, alg_scale, const_alg, copy_alg, is_algebraic, is_exp_operand,
 };
 use super::super::exp::factored::Factored;
-use super::super::exp::poly::poly_deg;
 use super::super::{CertError, Form, Meter, Op, Q, Result, Scalar, SignDomain, Value};
 use super::align_base::{alg_quotient, match_power_pair};
 use super::poly::reduced_rat;
@@ -52,15 +52,13 @@ fn reduce_var_log_ratio(
     Ok(None)
 }
 
-/// Reduces `log_{base}(arg)` when `arg^q / base^p` is `1`, a primitive power `r^{pg/qg}`,
-/// or when `base` cleanly divides polynomial `arg`.
-pub(super) fn try_reduce_var_base_log(
+pub(super) fn read_variable(
     arg: &Value,
     base_val: &Value,
-    valid: &[bool],
+    valid: Vec<bool>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
-) -> Result<Option<Value>> {
+) -> Result<Value> {
     for (p, _, q) in super::combine::proposals(line).filter(|&(_, k, _)| k == 0) {
         m.pay(1, 0)?;
         let op = if p > 0 { Op::Divide } else { Op::Multiply };
@@ -73,67 +71,29 @@ pub(super) fn try_reduce_var_base_log(
             Err(e @ CertError::BudgetExceeded(_)) => return Err(e),
             Err(_) => continue,
         };
-        if let Some(res) = reduce_var_log_ratio(&ratio, base_val, p, q, valid, line, m)? {
-            return Ok(Some(res));
+        if let Some(res) = reduce_var_log_ratio(&ratio, base_val, p, q, &valid, line, m)? {
+            return Ok(res);
         }
     }
-    try_factor_base_from_arg(arg, base_val, valid, line, m)
-}
-
-fn try_factor_base_from_arg(
-    arg: &Value,
-    base_val: &Value,
-    valid: &[bool],
-    line: &dyn SignDomain,
-    m: &mut Meter<'_>,
-) -> Result<Option<Value>> {
-    let (Value::Scalar(sa), Value::Scalar(sb)) = (arg, base_val) else {
-        return Ok(None);
+    let rem = match arg {
+        Value::Scalar(s) if s.form == Form::PLAIN && s.q.len() > 1 => {
+            let (n, d) = reduce(&s.p, &s.q, m)?;
+            // Keep the caller's domain, which already excludes every pole of
+            // `s.q`. The scalar's own mask alone may still include a pole that
+            // `reduce` just cancelled, so reuse `valid` rather than `s.valid`.
+            Value::Scalar(Scalar::checked(n, d, valid.clone()))
+        }
+        _ => copy_alg(arg, m)?,
     };
-    if sa.form != Form::PLAIN || sb.form != Form::PLAIN || sa.q.len() != 1 || sb.q.len() != 1 {
-        return Ok(None);
-    }
-    let (deg_a, deg_b) = (poly_deg(&sa.p), poly_deg(&sb.p));
-    if deg_b == 0 || deg_a <= deg_b {
-        return Ok(None);
-    }
-    let mut rem = copy_alg(arg, m)?;
-    let mut k = 0i64;
-    for _ in 0..3 {
-        let Ok(next) = alg_binary(Op::Divide, &rem, base_val, line, m) else {
-            break;
-        };
-        let Value::Scalar(sn) = &next else {
-            break;
-        };
-        if sn.form != Form::PLAIN {
-            break;
-        }
-        let Ok((rp, rq)) = super::super::super::arithmetic::reduce(&sn.p, &sn.q, m) else {
-            break;
-        };
-        let next_deg = poly_deg(&rp);
-        if rq.len() != 1 || next_deg == 0 || next_deg >= deg_a {
-            break;
-        }
-        rem = Value::Scalar(Scalar::checked(rp, rq, valid.to_vec()));
-        k += 1;
-    }
-    if k == 0 {
-        return Ok(None);
-    }
-    Ok(Some(Value::Log(Box::new(super::Log::Rat(
-        LogRat {
-            base: LogBase::Alg(Box::new(copy_alg(base_val, m)?)),
-            arg_num: Box::new(rem),
-            arg_den: Box::new(const_alg(Q::one(), line)),
-            num: vec![Q::from_pair(k, 1, m.bits())?, Q::one()],
-            den: vec![Q::one()],
-            guards: Vec::new(),
-            valid: valid.to_vec(),
-        }
-        .normalize(m)?,
-    )))))
+    Ok(LogRat::atom(
+        LogBase::Alg(Box::new(copy_alg(base_val, m)?)),
+        rem,
+        vec![Q::zero(), Q::one()],
+        vec![Q::one()],
+        vec![],
+        valid,
+        line,
+    ))
 }
 
 /// Variable-base power-log collapse: `base^{c0 + k * log_{b_log}(N/D)} = base^{c0} * (N/D)^{k*p/q}`

@@ -3,7 +3,8 @@
 //! non-zero constant refusal, surd-base level sign and monotonicity, and
 //! homogeneous degree-2 common-zero detection.
 use super::{
-    Result, apply, bracket, n, program, query, rational, run, signs, with_levels, witness, x,
+    Result, apply, bracket, n, program, query, rational, run, signs, with_levels, with_relation,
+    witness, x,
 };
 use math_cert::{CertError, real::*};
 
@@ -140,6 +141,210 @@ fn decreasing_surd_base_needs_the_entire_norm_cut() -> Result {
             Undefined, Undefined, True, True, False, False, False, False, False
         ]
     );
+    Ok(())
+}
+
+fn shifted_pos() -> Vec<Term> {
+    vec![
+        x(),
+        n("2"),
+        apply(Op::Power, &[0, 1]), // 2: x^2
+        n("1"),
+        apply(Op::Add, &[0, 3]),      // 4: x + 1
+        apply(Op::Multiply, &[2, 4]), // 5: x^2 (x+1)
+        apply(Op::Log, &[0, 5]),      // 6: log_x(x^2(x+1))
+        apply(Op::Log, &[4, 0]),      // 7: log_{x+1}(x)
+        apply(Op::Add, &[6, 7]),      // 8
+        n("3"),
+        apply(Op::Equal, &[8, 9]), // 10
+    ]
+}
+
+fn shifted_extra() -> Vec<Term> {
+    vec![
+        x(),
+        n("2"),
+        apply(Op::Power, &[0, 1]), // 2: x^2
+        n("1"),
+        apply(Op::Add, &[0, 3]),      // 4: x + 1
+        apply(Op::Multiply, &[2, 4]), // 5: x^2 (x+1)
+        apply(Op::Multiply, &[1, 5]), // 6: 2 x^2 (x+1)
+        apply(Op::Log, &[0, 6]),      // 7: log_x(2 x^2 (x+1))
+        apply(Op::Log, &[4, 0]),      // 8: log_{x+1}(x)
+        apply(Op::Add, &[7, 8]),      // 9
+        n("3"),
+        apply(Op::Equal, &[9, 10]), // 11
+    ]
+}
+
+fn shifted_neg() -> Vec<Term> {
+    vec![
+        x(),
+        n("1"),
+        apply(Op::Add, &[0, 1]), // 2: x + 1
+        n("2"),
+        apply(Op::Power, &[0, 3]),  // 4: x^2
+        apply(Op::Divide, &[2, 4]), // 5: (x+1)/x^2
+        apply(Op::Log, &[0, 5]),    // 6: log_x((x+1)/x^2)
+        apply(Op::Log, &[2, 0]),    // 7: log_{x+1}(x)
+        apply(Op::Add, &[6, 7]),    // 8
+        apply(Op::Negate, &[1]),    // 9: -1
+        apply(Op::Equal, &[8, 9]),  // 10
+    ]
+}
+
+fn shifted_q2() -> Vec<Term> {
+    vec![
+        x(),
+        n("2"),
+        apply(Op::Power, &[0, 1]), // 2: x^2
+        n("3"),
+        apply(Op::Power, &[0, 3]), // 4: x^3
+        n("1"),
+        apply(Op::Add, &[0, 5]), // 6: x + 1
+        n("5"),
+        apply(Op::Power, &[6, 7]),      // 8: (x+1)^5
+        apply(Op::Multiply, &[4, 8]),   // 9: x^3 (x+1)^5
+        apply(Op::Log, &[2, 9]),        // 10: log_{x^2}(x^3 (x+1)^5)
+        apply(Op::Power, &[6, 1]),      // 11: (x+1)^2
+        apply(Op::Power, &[0, 7]),      // 12: x^5
+        apply(Op::Power, &[6, 3]),      // 13: (x+1)^3
+        apply(Op::Multiply, &[12, 13]), // 14: x^5 (x+1)^3
+        apply(Op::Log, &[11, 14]),      // 15: log_{(x+1)^2}(x^5 (x+1)^3)
+        apply(Op::Add, &[10, 15]),      // 16
+        n("8"),
+        apply(Op::Equal, &[16, 17]), // 18
+    ]
+}
+
+#[test]
+fn variable_base_shifted_relation_replays_and_rejects_tampering() -> Result {
+    use State::{False, Undefined};
+    let q_pos = query(Goal::Solve, vec![program(shifted_pos())]);
+    let w_pos = with_relation(
+        witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+        (1, 2, 1),
+    );
+    assert_eq!(
+        signs(&run(&q_pos, &w_pos)?),
+        [
+            Undefined, Undefined, Undefined, Undefined, False, Undefined, False
+        ]
+    );
+    for bad in [
+        witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+        with_relation(
+            witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+            (2, 2, 1),
+        ),
+        with_relation(
+            witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+            (1, 3, 1),
+        ),
+        with_relation(
+            witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+            (1, 2, 2),
+        ),
+        with_relation(
+            witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+            (1, 17, 1),
+        ),
+    ] {
+        assert!(run(&q_pos, &bad).is_err(), "{bad:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn shifted_relation_rejects_an_extra_constant_factor() -> Result {
+    let q = query(Goal::Solve, vec![program(shifted_extra())]);
+    let w = with_relation(
+        witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+        (1, 2, 1),
+    );
+    assert!(run(&q, &w).is_err());
+    Ok(())
+}
+
+#[test]
+fn negative_shifted_relation_replays() -> Result {
+    use State::{False, Undefined};
+    let q = query(Goal::Solve, vec![program(shifted_neg())]);
+    let w = with_relation(
+        witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+        (1, -2, 1),
+    );
+    assert_eq!(
+        signs(&run(&q, &w)?),
+        [
+            Undefined, Undefined, Undefined, Undefined, False, Undefined, False
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn q2_shifted_relation_replays() -> Result {
+    use State::{False, Undefined};
+    let q = query(Goal::Solve, vec![program(shifted_q2())]);
+    let w = with_relation(
+        with_levels(
+            &["1"],
+            &["0", "-1", "-5/2", "0", "5/2", "1"],
+            &["-2", "-1", "-1/2", "0", "1"],
+        ),
+        (5, 3, 2),
+    );
+    assert_eq!(
+        signs(&run(&q, &w)?),
+        [
+            False, Undefined, False, Undefined, Undefined, Undefined, Undefined, Undefined, False,
+            Undefined, False
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn disjoint_domains_never_certify_a_shifted_relation() -> Result {
+    use State::Undefined;
+    // log_x(x^2) lives on x > 0 while log_{x^2}(-x^3) needs -x^3 > 0 (x < 0),
+    // so the two operands share no domain. The power relation between the
+    // arguments must not be accepted as a proof on an empty joint domain.
+    let disjoint = vec![
+        x(),
+        n("2"),
+        apply(Op::Power, &[0, 1]),    // 2: x^2
+        apply(Op::Log, &[0, 2]),      // 3: log_x(x^2)
+        apply(Op::Negate, &[2]),      // 4: -x^2
+        apply(Op::Multiply, &[0, 4]), // 5: -x^3
+        apply(Op::Log, &[2, 5]),      // 6: log_{x^2}(-x^3)
+        apply(Op::Add, &[3, 6]),      // 7
+        n("0"),
+        apply(Op::Equal, &[7, 8]), // 9
+    ];
+    let q = query(Goal::Solve, vec![program(disjoint)]);
+    // No power relation may be forged here: the operands have disjoint domains.
+    for w in [
+        witness(&["0", "1"], &["0"]),
+        with_relation(
+            witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+            (2, 0, 1),
+        ),
+        with_relation(
+            witness(&["0", "-1", "0", "1"], &["-1", "0", "1"]),
+            (3, 1, 1),
+        ),
+    ] {
+        match run(&q, &w) {
+            Err(_) => {}
+            Ok(r) => {
+                // A valid report must never claim the equality holds.
+                assert!(r.cells.iter().all(|c| c.left != State::True), "{r:?}");
+                assert!(signs(&r).contains(&Undefined), "{r:?}");
+            }
+        }
+    }
     Ok(())
 }
 

@@ -428,15 +428,25 @@ another rule.
 ### Relations between powers
 
 For logarithm arguments `A = a/b` and `B = c/d` the producer can
-suggest an integer triple `[p,k,q]` for `A^q = r^k B^p`. The optional
-list has at most 16 entries in strictly increasing lexicographic
-order. It requires `1 ≤ |p|, q ≤ 16` and `|k| ≤ 64`. Omit the
-implicit identity `[1,0,1]`. A nonzero shift requires the actual
-primitive rational base `r` of the logarithmic coordinate.
+suggest an integer triple `[p,k,q]` for `A^q = base^k B^p`. The
+optional list has at most 16 entries in strictly increasing
+lexicographic order. It requires `1 ≤ |p|, q ≤ 16`, and the identity
+`[1,0,1]` is always tried and omitted from the list.
+
+A nonzero shift `k` is checked differently by the base. Against a
+primitive rational base `r` the shift is bounded by `|k| ≤ 64` and
+replay computes the exact rational `r^k`. Against a plain rational
+variable base the arguments and base are plain rational functions, so
+replay bounds the shift by `|k| ≤ 16` and checks the exact rational
+identity `A^q = B^p base^k` with no constant multiplier. A stray
+constant factor such as `2x^5(5−x)^2` in place of `x^5(5−x)^2`
+therefore fails the identity.
 
 For negative `p` first exchange `c` and `d`. Replay then checks
-that `a^q d^|p| − r^k b^q c^|p|` is identically zero. This yields
-`log_r A = (p log_r B + k)/q` on the common positive domain.
+that `a^q d^|p| − base^k b^q c^|p|` (clearing negative `k` onto the
+left side when `base` is variable) is identically zero on a nonempty
+joint domain. This yields `log_base A = (p log_base B + k)/q` on the
+common positive domain.
 For example `A = 1/(2x²)` and `B = 2x³` give `[−2,−1,3]` at
 `r = 2`. Converting the result to base 4 halves the constant shift.
 The sign and domain checks on the original arguments, bases and
@@ -448,6 +458,16 @@ Unshifted pairs can also propose powers for positive bases. In
 establish a constant multiplier. For a comparison with a variable
 power, replay reduces `p/q` only after checking the identity.
 An extra hint never establishes a relation by itself.
+
+Two variable bases `b1` and `b2` align through the reciprocal
+coordinate `t = log_{b1}(b2)`. The two coordinates become
+`(p t + k)/q` and `(u/t + j)/s`, so the reciprocal change of
+coordinates records `t ≠ 0` (equivalently `b2 ≠ 1`) as a guard while
+the original domains `b1 > 0`, `b1 ≠ 1`, `b2 > 0`, `b2 ≠ 1` and
+`A, B > 0` remain. For example `log_x(x^5(5−x)^2)` and
+`log_{5−x}((5−x)^3 x^2)` align to `5 + 2t` and `3 + 2/t`, whose sum
+is 12 exactly when `t = 1`, that is `x = 5/2` on
+`(0,1) ∪ (1,4) ∪ (4,5)`.
 
 For a nonconstant reduced rational function `F` write
 `h(F) = max(deg numerator, deg denominator)`. Raising it to a

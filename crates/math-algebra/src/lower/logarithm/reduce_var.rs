@@ -1,17 +1,19 @@
-//! Variable-base logarithm reduction (`arg^q / base^p == 1` or `r^{pg/qg}`,
-//! `log_b(b^k * rem) = k + log_b(rem)`) and `VarExp` power-aligned RHS /
-//! power-log collapse in `math-algebra`.
+//! Exact relations among logarithm arguments and bases. Keep the
+//! original arguments available for products and reciprocal changes
+//! of coordinates until both operands are known.
 use super::super::exp::alg::{
     alg_binary, alg_constant_value, alg_domain_cuts, alg_scale, const_alg, copy_alg, is_algebraic,
     is_exp_operand,
 };
 use super::super::exp::factored::Factored;
-use super::super::{Budget, Cover, Form, Item, Poly, Q, Result};
+use super::super::{Budget, Cover, Item, Poly, Q, Result};
 use super::align_base::{alg_quotient, match_power_pair, power_pairs};
 use super::rat::{ConstBaseKind, LogBase, LogRat, alg_int_pow, classify_const_base};
+use crate::{Binary, Fraction, LinearSolution, solve_linear};
+use malachite::base::num::arithmetic::traits::Gcd;
 use math_kernel::op;
 
-pub(super) fn try_reduce_var_base_log(
+fn constant_ratio(
     cover: &mut Cover,
     arg: &Item,
     base_item: &Item,
@@ -59,60 +61,7 @@ pub(super) fn try_reduce_var_base_log(
             )))));
         }
     }
-    try_factor_base_from_arg(cover, arg, base_item, b)
-}
-
-fn try_factor_base_from_arg(
-    cover: &mut Cover,
-    arg: &Item,
-    base_item: &Item,
-    b: &mut Budget,
-) -> Result<Option<Item>> {
-    let (Item::Value(Form::PLAIN, fa), Item::Value(Form::PLAIN, fb)) = (arg, base_item) else {
-        return Ok(None);
-    };
-    if !fa.denominator().is_constant() || !fb.denominator().is_constant() {
-        return Ok(None);
-    }
-    let deg_a = fa.numerator().degree().unwrap_or(0);
-    let deg_b = fb.numerator().degree().unwrap_or(0);
-    if deg_b == 0 || deg_a <= deg_b {
-        return Ok(None);
-    }
-    let mut rem = copy_alg(arg, b)?;
-    let mut k = 0i64;
-    for _ in 0..3 {
-        let Ok(next) = alg_binary(cover, op::DIV, &rem, base_item, b) else {
-            break;
-        };
-        let Item::Value(Form::PLAIN, fn_) = &next else {
-            break;
-        };
-        if !fn_.denominator().is_constant() {
-            break;
-        }
-        let next_deg = fn_.numerator().degree().unwrap_or(0);
-        if next_deg == 0 || next_deg >= deg_a {
-            break;
-        }
-        rem = next;
-        k += 1;
-    }
-    if k == 0 {
-        return Ok(None);
-    }
-    Ok(Some(Item::Log(Box::new(super::Log::Rat(
-        LogRat {
-            base: LogBase::Alg(Box::new(copy_alg(base_item, b)?)),
-            arg_num: Box::new(rem),
-            arg_den: Box::new(const_alg(Q::one())),
-            num: Poly::from_coefficients(vec![Q::from(k), Q::one()]),
-            den: Poly::one(),
-            guards: Vec::new(),
-            invalid: false,
-        }
-        .normalize(b)?,
-    )))))
+    Ok(None)
 }
 
 /// Variable-base power-log collapse: `base^{c0 + k * log_{b_log}(N/D)} = base^{c0} * (N/D)^{k*p/q}`
@@ -243,7 +192,7 @@ pub(super) fn read_var_base_log(
     base_item: &Item,
     b: &mut Budget,
 ) -> Result<Item> {
-    if let Some(res) = try_reduce_var_base_log(cover, arg, base_item, b)? {
+    if let Some(res) = constant_ratio(cover, arg, base_item, b)? {
         return Ok(res);
     }
     let base = LogBase::Alg(Box::new(copy_alg(base_item, b)?));
@@ -254,4 +203,101 @@ pub(super) fn read_var_base_log(
         Poly::one(),
         Vec::new(),
     ))
+}
+
+// The logarithmic derivative turns a proposed power identity into
+// a linear system over the rationals. A constant factor disappears
+// under differentiation, so the final equality check is essential.
+fn log_derivative(f: &Fraction, b: &mut Budget) -> Result<Fraction> {
+    f.derivative(b)?.combine(Binary::Divide, f, b)
+}
+
+fn relation_coefficients(
+    x: &Fraction,
+    y: &Fraction,
+    z: &Fraction,
+    b: &mut Budget,
+) -> Result<Option<(i64, i64, u32)>> {
+    let (a, d, e) = (
+        log_derivative(x, b)?,
+        log_derivative(y, b)?,
+        log_derivative(z, b)?,
+    );
+    let cross = |v: &Fraction, s: &Fraction, t: &Fraction, b: &mut Budget| {
+        v.numerator()
+            .mul(s.denominator(), b)?
+            .mul(t.denominator(), b)
+    };
+    let rhs = cross(&a, &d, &e, b)?;
+    let left = cross(&d, &a, &e, b)?;
+    let right = cross(&e, &a, &d, b)?;
+    let rows = [&rhs, &left, &right]
+        .iter()
+        .map(|p| p.coefficients().len())
+        .max()
+        .unwrap_or(0);
+    if rows < 2 {
+        return Ok(None);
+    }
+    b.reserve(rows.saturating_mul(size_of::<Vec<Q>>() + 3 * size_of::<Q>()))?;
+    let matrix = (0..rows)
+        .map(|i| vec![left.coefficient(i), right.coefficient(i)])
+        .collect::<Vec<_>>();
+    let values = (0..rows).map(|i| rhs.coefficient(i)).collect::<Vec<_>>();
+    let LinearSolution::Affine {
+        origin, directions, ..
+    } = solve_linear(&matrix, &values, b)?
+    else {
+        return Ok(None);
+    };
+    if !directions.is_empty() {
+        return Ok(None);
+    }
+    let [r, s] = origin.as_slice() else {
+        return Ok(None);
+    };
+    let (Some((p, u)), Some((k, v))) = (r.exponent(), s.exponent()) else {
+        return Ok(None);
+    };
+    if u > 16 || v > 16 {
+        return Ok(None);
+    }
+    let q = u / u.gcd(v) * v;
+    let (Some(p), Some(k)) = (
+        p.checked_mul(i64::from(q / u)),
+        k.checked_mul(i64::from(q / v)),
+    ) else {
+        return Ok(None);
+    };
+    Ok(
+        (q <= 16 && (1..=16).contains(&p.unsigned_abs()) && (1..=16).contains(&k.unsigned_abs()))
+            .then_some((p, k, q)),
+    )
+}
+
+pub(super) fn shifted_relation(
+    base: &Item,
+    a: (&Item, &Item),
+    d: (&Item, &Item),
+    b: &mut Budget,
+) -> Result<Option<(i64, i64, u32)>> {
+    let Ok(z) = base.plain() else { return Ok(None) };
+    let ratio =
+        |(n, d): (&Item, &Item), b: &mut Budget| n.plain()?.combine(Binary::Divide, d.plain()?, b);
+    let (x, y) = (ratio(a, b)?, ratio(d, b)?);
+    if [&x, &y, z]
+        .iter()
+        .any(|f| f.nowhere() || f.numerator().is_zero())
+    {
+        return Ok(None);
+    }
+    let Some((p, k, q)) = relation_coefficients(&x, &y, z, b)? else {
+        return Ok(None);
+    };
+    let lhs = x.pow(i64::from(q), b)?;
+    let rhs = y.pow(p, b)?.combine(Binary::Multiply, &z.pow(k, b)?, b)?;
+    Ok(
+        (lhs.numerator() == rhs.numerator() && lhs.denominator() == rhs.denominator())
+            .then_some((p, k, q)),
+    )
 }

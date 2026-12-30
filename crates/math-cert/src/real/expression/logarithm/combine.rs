@@ -20,19 +20,13 @@ fn check_relation(
     (a, b): (&Value, &Value),
     (c, d): (&Value, &Value),
     (p, k, q): (i64, i64, u32),
-    prim: Option<&Q>,
+    base: Option<&LogBase>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<bool> {
-    let factor = if k == 0 {
-        Q::one()
-    } else {
-        let Some(r) = prim else { return Ok(false) };
-        let Some(gamma) = base_pow_checked(r, k, m)? else {
-            return Ok(false);
-        };
-        gamma
-    };
+    if k != 0 && !matches!(base, Some(LogBase::Prim(_) | LogBase::Alg(_))) {
+        return Ok(false);
+    }
     let (c, d) = if p > 0 { (c, d) } else { (d, c) };
     let power = p.unsigned_abs() as u32;
     let mut cross = |num: &Value, den: &Value| {
@@ -40,23 +34,52 @@ fn check_relation(
         let d = alg_int_pow(den, power, line, m)?;
         alg_binary(Op::Multiply, &n, &d, line, m)
     };
-    let lhs = cross(a, d)?;
-    let rhs = cross(b, c)?;
-    let scaled = alg_scale(&rhs, &factor, line, m)?;
-    let difference = alg_binary(Op::Subtract, &lhs, &scaled, line, m)?;
+    let mut lhs = cross(a, d)?;
+    let mut rhs = cross(b, c)?;
+    if k != 0 {
+        match base {
+            Some(LogBase::Prim(r)) => {
+                let Some(gamma) = base_pow_checked(r, k, m)? else {
+                    return Ok(false);
+                };
+                rhs = alg_scale(&rhs, &gamma, line, m)?;
+            }
+            Some(LogBase::Alg(r))
+                if k.unsigned_abs() <= 16
+                    && [a, b, c, d, r.as_ref()].iter().all(
+                        |v| matches!(v,Value::Scalar(s) if s.form==super::super::Form::PLAIN),
+                    ) =>
+            {
+                let factor = alg_int_pow(r, k.unsigned_abs() as u32, line, m)?;
+                let side = if k > 0 { &mut rhs } else { &mut lhs };
+                *side = alg_binary(Op::Multiply, side, &factor, line, m)?;
+            }
+            _ => return Ok(false),
+        }
+    }
+    let difference = alg_binary(Op::Subtract, &lhs, &rhs, line, m)?;
+    // A zero numerator proves the identity only when the operands are
+    // jointly defined somewhere. `Scalar::checked` collapses an all-false
+    // valid mask into an empty numerator, which is not proof of cancellation.
+    // Avoid a polynomial GCD for each unrelated proposal.
+    if let Value::Scalar(s) = &difference
+        && s.form == super::super::Form::PLAIN
+    {
+        return Ok(s.valid.iter().any(|v| *v) && s.p.is_empty() && !s.q.is_empty());
+    }
     Ok(alg_constant_value(&difference, line, m)?.is_some_and(|x| x.is_zero()))
 }
 
 pub(super) fn relation(
     a: (&Value, &Value),
     b: (&Value, &Value),
-    prim: Option<&Q>,
+    base: Option<&LogBase>,
     line: &dyn SignDomain,
     m: &mut Meter<'_>,
 ) -> Result<Option<(i64, i64, u32)>> {
     for triple in proposals(line) {
         m.pay(1, 0)?;
-        match check_relation(a, b, triple, prim, line, m) {
+        match check_relation(a, b, triple, base, line, m) {
             Ok(true) => return Ok(Some(triple)),
             Err(e @ CertError::BudgetExceeded(_)) => return Err(e),
             _ => {}
@@ -89,11 +112,7 @@ impl LogRat {
         line: &dyn SignDomain,
         m: &mut Meter<'_>,
     ) -> Result<Option<(i64, i64, u32)>> {
-        let prim = match base {
-            LogBase::Prim(r) => Some(r),
-            _ => None,
-        };
-        relation(a1, a2, prim, line, m)
+        relation(a1, a2, Some(base), line, m)
     }
 
     fn align_args(

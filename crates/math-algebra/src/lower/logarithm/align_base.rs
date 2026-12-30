@@ -232,27 +232,37 @@ pub(super) fn try_align_bases(
         }
         return Ok(false);
     }
-    let (Some(a1), Some(a2)) = (
-        alg_quotient(cover, &lhs.arg_num, &lhs.arg_den, b)?,
-        alg_quotient(cover, &rhs.arg_num, &rhs.arg_den, b)?,
+    let one = const_alg(Q::one());
+    let (Some((p, k, q)), Some((r, j, s))) = (
+        LogRat::align_raw_args(
+            cover,
+            &lhs.base,
+            (&lhs.arg_num, &lhs.arg_den),
+            (b2, &one),
+            b,
+        )?,
+        LogRat::align_raw_args(
+            cover,
+            &rhs.base,
+            (&rhs.arg_num, &rhs.arg_den),
+            (b1, &one),
+            b,
+        )?,
     ) else {
         return Ok(false);
     };
-    let (Some((p, q)), Some((r, s))) = (
-        match_power_pair(cover, b1, &a2, b)?,
-        match_power_pair(cover, b2, &a1, b)?,
-    ) else {
-        return Ok(false);
-    };
-    let (Some(cn), Some(cd)) = (p.checked_mul(r), i64::from(q).checked_mul(i64::from(s))) else {
-        return Ok(false);
-    };
-    if !apply_reciprocal_subst(rhs, cn, cd, true, b)? {
+    let argument = copy_alg(b2, b)?;
+    if !lhs.apply_affine_subst(p, k, q, b)?
+        || !rhs.apply_affine_subst(r, j, s, b)?
+        || !apply_reciprocal_subst(rhs, 1, 1, true, b)?
+    {
         return Ok(false);
     }
+    *lhs.arg_num = argument;
+    *lhs.arg_den = one;
     rhs.base = lhs.base.duplicate(b)?;
     *rhs.arg_num = copy_alg(&lhs.arg_num, b)?;
-    *rhs.arg_den = copy_alg(&lhs.arg_den, b)?;
+    *rhs.arg_den = const_alg(Q::one());
     Ok(true)
 }
 

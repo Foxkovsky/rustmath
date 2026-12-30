@@ -280,21 +280,7 @@ impl LogRat {
                 line,
             ));
         }
-        if let Some(res) =
-            super::reduce_var::try_reduce_var_base_log(arg, base_val, &valid, line, m)?
-        {
-            return Ok(res);
-        }
-        let base = LogBase::Alg(Box::new(copy_alg(base_val, m)?));
-        Ok(Self::atom(
-            base,
-            copy_alg(arg, m)?,
-            t,
-            vec![Q::one()],
-            vec![],
-            valid,
-            line,
-        ))
+        super::reduce_var::read_variable(arg, base_val, valid, line, m)
     }
 
     fn read_with_base(
