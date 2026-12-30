@@ -1,13 +1,10 @@
 //! Independent TCB verifier for v4.3 extended exponential inequalities:
 //! 1. Rational-in-`b^x` inequalities `R(b^x) op 0` with symbolic `log_b(r)` endpoints.
-//! 2. Homogeneous multi-base `a*p^{2u(x)} + b*(pq)^{u(x)} + c*q^{2u(x)} op 0`.
-//! 3. Factorable mixed poly-exp inequalities `(alpha*b^x + beta)*Q(x) op 0`.
+//! 2. Factorable mixed poly-exp inequalities `(alpha*b^x + beta)*Q(x) op 0`.
 #![forbid(unsafe_code)]
 
 #[path = "ineq_exp_v43_verify_factored.rs"]
 mod factored;
-#[path = "ineq_exp_v43_verify_homog.rs"]
-mod homog;
 #[path = "ineq_exp_v43_verify_pv.rs"]
 mod pv;
 #[path = "ineq_exp_v43_verify_rat.rs"]
@@ -57,7 +54,7 @@ pub(super) struct MixedPt {
     pub(super) is_zero: bool,
 }
 
-/// Independently verifies v4.3 rational-in-`b^x`, homogeneous multi-base, and factorable poly-exp inequalities.
+/// Independently verifies v4.3 rational-in-`b^x` and factorable poly-exp inequalities.
 pub(super) fn check_exp_v43_ineq(
     ctx: &VerificationContext<'_>,
     var: &SymbolId,
@@ -95,7 +92,6 @@ fn expected_solution(
 ) -> Option<(Vec<Interval>, ReqGuards)> {
     rat::extract_rat_exp(op, left, right, var)
         .and_then(factored::expected_factored_ivs)
-        .or_else(|| homog::expected_homog(op, left, right, var))
         .or_else(|| {
             factored::extract_factored_mul(op, left, right, var)
                 .and_then(factored::expected_factored_ivs)

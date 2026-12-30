@@ -2,9 +2,9 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use math_core::{
-    Answer, Bound, BranchConnector, CaseItem, Completeness, Constraint, Expr, Guard, Interval,
-    MethodId, Obligation, Opts, RuleId, Solution, StepDetail, SymbolId, parse_protocol,
-    solve_with_report, to_expr, verify,
+    Answer, Bound, BranchConnector, CaseItem, Constraint, Expr, Guard, Interval, MethodId,
+    Obligation, Opts, RuleId, Solution, StepDetail, SymbolId, parse_protocol, solve_with_report,
+    to_expr, verify,
 };
 
 fn solved(raw: &str, opts: &Opts) -> Solution {
@@ -28,36 +28,8 @@ fn reject(sol: &Solution, mutate: impl FnOnce(&mut Solution)) {
     assert!(!verify(&bad).passed(), "{}", sol.steps[0].rule.as_str());
 }
 
-#[test]
-fn finite_answers_bind_every_root_and_its_multiplicity() {
-    for (raw, values) in [
-        ("{sin({5 acot({x})})=1}", 3),
-        ("{(log({x},{2}))^2+(x-1) log({x},{2})=6-2x}", 2),
-        ("{function({divides},{x-5},{7x^2-5x+k})}", 1),
-    ] {
-        let sol = solve(raw, &Opts::new());
-        assert!(matches!(&sol.answer, Answer::RootSet { roots, .. } if roots.len() == values));
-        for mode in ["wrong value", "multiplicity", "incomplete", "drop"] {
-            reject(&sol, |bad| {
-                let Answer::RootSet {
-                    roots,
-                    completeness,
-                } = &mut bad.answer
-                else {
-                    panic!("expected roots")
-                };
-                match mode {
-                    "wrong value" => roots[0].expr = Expr::int(91),
-                    "multiplicity" => roots[0].multiplicity = 0,
-                    "incomplete" => *completeness = Completeness::SoundOnly,
-                    _ => {
-                        roots.pop();
-                    }
-                }
-            });
-        }
-    }
-}
+#[path = "trace/finite_roots.rs"]
+mod finite_roots;
 
 #[test]
 fn split_metadata_and_leaf_rules_are_part_of_the_proof() {

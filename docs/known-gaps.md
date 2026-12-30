@@ -314,6 +314,14 @@ arithmetic or an unsupported factorization can leave the trace
 undecided. This proof supplies a verified trace only. Standalone
 real-line certificates still require algebraic endpoints.
 
+Nonlinear homogeneous exponential inequalities use the same
+real-order route as other power sums. It must account for the original
+domain even if the common nonzero factor or an exponent cancels. A
+level between two adjacent powers can be skipped only with a proof
+that the exponent avoids the open gap. A level with an unsupported
+preimage can still leave this route undecided. The affine fraction
+solver remains available for symbolic logarithmic endpoints.
+
 Two homogeneous forms of equal degree 2 through 8 with a nonzero
 right side now share [one direction reduction](ALGEBRA.md#real-scales-of-binary-forms).
 It replaces the separate symmetric cubic, quartic difference and

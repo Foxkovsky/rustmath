@@ -5,6 +5,31 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Retiring the nonlinear homogeneous exponential fallback
+
+The shared real-order path now handles the supported nonlinear cases
+of `P((a/b)^f(x))`. The older parser, sixth-root substitution, interval
+solver and matching verifier for this case were removed. The affine
+fallback remains available for symbolic logarithmic endpoints.
+
+Compared with `0947e2a3`, `math-core/src` fell by 708 lines to 394,927
+and the versioned module count fell from 572 to 570. The release
+command-line executable shrank from 42,734,864 to 42,645,720 bytes.
+The incremental build took 106 seconds. Compared with `c1277428`,
+the two changes together removed 246 production lines and added
+744 bytes to this executable. Neither change altered `math-cert`.
+
+The 7,941 fixed requests retained their previous results. On two
+additional sets with seeds 301230 and 301231, the status of every
+request also matched. The first had 428 proved, 7 numeric and
+39 unresolved. The second had 631 proved, 14 numeric and 62 unresolved.
+The generator varied rational bases, repeated and negative roots,
+polynomial and rational exponents and combinations of roots of
+orders two, three and six. Independent preimages and sign probes
+checked the reported sets on 5,540 points and open intervals. The
+two earlier runs of 720 symbolic thresholds each still gave proved
+answers throughout.
+
 ## Symbolic logarithmic thresholds in application traces
 
 Against `c1277428`, the power-product reduction and two-base

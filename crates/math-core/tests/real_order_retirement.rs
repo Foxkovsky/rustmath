@@ -145,3 +145,47 @@ fn retired_varbase_guards_and_sign_chart() {
         assert_eq!(got, expected, "{src}");
     }
 }
+
+#[test]
+fn homogeneous_powers_replay_on_every_preimage_branch() {
+    // Dividing by the positive 9^f gives (2^f - 1)(2^f - 2).
+    for (f, op, expected) in [
+        ("frac({x-1},{x+1})", ">=", "(-inf, -1) ∪ (-1, 1]"),
+        ("root2({x+2})", "<=", "[-2, -1]"),
+        ("root({6},{x})", "<=", "[0, 1]"),
+        ("root2({x})*root({6},{x})", "<=", "[0, 1]"),
+        ("(root({3},{x}))^2", ">=", "(-inf, -1] ∪ [0, 0] ∪ [1, +inf)"),
+    ] {
+        let source = format!("{{36^({f})-3*18^({f})+2*9^({f}){op}0}}");
+        assert_real_order_case(&source, expected);
+    }
+}
+
+#[test]
+fn homogeneous_cuts_keep_negative_odd_roots_and_repeated_levels() {
+    for (f, a, b, expected) in [
+        ("x^2-1", 9, 8, "[-2, -1] ∪ [1, 2]"),
+        ("x-root2({x})", 2, 1, "[0, 0] ∪ [1, 1]"),
+        ("root2({x})+root({3},{x})", 5, 4, "[0, 1]"),
+    ] {
+        let source = format!("{{4^({f})-{a}*2^({f})+{b}<=0}}");
+        assert_real_order_case(&source, expected);
+    }
+    let f = "root({3},{x})";
+    let source = format!("{{3*9^({f})-5*6^({f})+2*4^({f})<=0}}");
+    assert_real_order_case(&source, "[-1, 0]");
+}
+
+#[test]
+fn cancelled_exponents_preserve_their_original_domain() {
+    let f = "frac({x^2-1},{x-1})";
+    let at_pole = format!("{{4^({f})-5*2^({f})+4<=0}}");
+    assert_real_order_case(&at_pole, "[-1, 1)");
+
+    let f = "root2({x})-root2({x})+root({3},{x})";
+    let nonnegative = format!("{{3*9^({f})-5*6^({f})+2*4^({f})<=0}}");
+    assert_real_order_case(&nonnegative, "[0, 0]");
+
+    let inverse = "{frac({1},{4})^(x^2-1)-3*frac({1},{2})^(x^2-1)+2<=0}";
+    assert_real_order_case(inverse, "[-1, 1]");
+}

@@ -1,14 +1,14 @@
 //! Extended exponential inequalities (v4.3):
 //! 1. Rational-in-`b^x` inequalities `R(b^x) op 0` with symbolic `log_b(r)` endpoints.
-//! 2. Homogeneous multi-base `a*p^{2u(x)} + b*(pq)^{u(x)} + c*q^{2u(x)} op 0`.
-//! 3. Factorable mixed poly-exp inequalities `(alpha*b^x + beta)*Q(x) op 0`.
+//! 2. Factorable mixed poly-exp inequalities `(alpha*b^x + beta)*Q(x) op 0`.
 #![forbid(unsafe_code)]
 
 use core::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use super::exp_eq_v43_helpers::{
-    ExpSlot, PrimeVec, PvPoly, lcm_i64, pv_poly_to_unipoly, surd_prime_vec,
+    ExpSlot, PrimeVec, PvCtx, PvPoly, collect_shift_deltas, lcm_i64, parse_pv_frac, pv_frac_add,
+    pv_poly_to_unipoly, surd_prime_vec,
 };
 use super::exp_log_ext::push_unique;
 use super::exp_subst_common::{
@@ -27,10 +27,8 @@ use crate::poly::unipoly::UniPoly;
 
 #[path = "ineq_exp_v43_factored.rs"]
 mod factored;
-#[path = "ineq_exp_v43_homog.rs"]
-mod homog;
 
-/// Solves rational-in-`b^x`, homogeneous multi-base, and factorable mixed poly-exp inequalities.
+/// Solves rational-in-`b^x` and factorable mixed poly-exp inequalities.
 pub(super) fn solve_exp_v43(
     current: &Expr,
     problem: &Expr,
@@ -42,8 +40,15 @@ pub(super) fn solve_exp_v43(
     if op == RelOp::Eq || !has_var_exp(problem, var) {
         return Ok(None);
     }
-    if let Some(out) = homog::try_pv_exp(current, problem, op, left, right, var)? {
-        return Ok(Some(out));
+    let mut deltas = vec![Rat::zero()];
+    collect_shift_deltas(left, var, &mut deltas);
+    collect_shift_deltas(right, var, &mut deltas);
+    for delta in deltas {
+        if let Some(f) = affine_fraction(op, left, right, var, delta)
+            && let Some(out) = factored::finish_factored(current, problem, var, f)?
+        {
+            return Ok(Some(out));
+        }
     }
     let Some(f) = (if let Some(m) = factored::extract_factored_mul(op, left, right, var)? {
         Some(m)
@@ -53,6 +58,45 @@ pub(super) fn solve_exp_v43(
         return Ok(None);
     };
     factored::finish_factored(current, problem, var, f)
+}
+
+// This fallback lifts symbolic logarithmic endpoints only through an
+// affine exponent. General functions of the exponent use real-order replay.
+fn affine_fraction(
+    op: RelOp,
+    l: &Expr,
+    r: &Expr,
+    var: &SymbolId,
+    delta: Rat,
+) -> Option<FactoredExp> {
+    let mut ctx = PvCtx {
+        var,
+        delta: &delta,
+        shared: None,
+        guards: Vec::new(),
+        den_polys: Vec::new(),
+    };
+    let left = parse_pv_frac(l, &mut ctx)?;
+    let right = parse_pv_frac(r, &mut ctx)?;
+    if !is_bare_x(ctx.shared.as_ref()?) {
+        return None;
+    }
+    let (np, dp) = pv_frac_add(&left, &right, -1)?;
+    let (unit, e_num, e_den, e_poles) = pv_frac_to_unis(&np, &dp, &ctx.den_polys)?;
+    collect_neg_guards(l, var, &mut ctx.guards);
+    collect_neg_guards(r, var, &mut ctx.guards);
+    Some(FactoredExp {
+        op,
+        p_num: UniPoly::one(),
+        p_den: UniPoly::one(),
+        p_poles: Vec::new(),
+        e_num,
+        e_den,
+        e_poles,
+        unit,
+        guards: ctx.guards,
+        shift: delta,
+    })
 }
 
 fn int_exp(expr: &Expr) -> Option<i64> {
