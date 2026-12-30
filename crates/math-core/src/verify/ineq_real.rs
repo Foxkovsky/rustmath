@@ -351,7 +351,12 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> 
         return valid_filtered(ctx, step, witness, discarded);
     }
     let var = target_symbol(ctx, ctx.original_problem)?;
-    if step.before != step.after
+    let start = if matches!(proof, RealOrderProof::LogCut { .. }) {
+        ctx.original_problem
+    } else {
+        &step.after
+    };
+    if &step.before != start
         || !step.args.is_empty()
         || !domain_check::intrinsic_only(ctx.active_domain, ctx.original_problem)
         || !domain_check::records_zero_powers(ctx.active_domain, ctx.original_problem)
@@ -369,6 +374,9 @@ fn valid(ctx: &VerificationContext<'_>, step: &Step, proof: &RealOrderProof) -> 
         _ => return None,
     };
     let w = match proof {
+        RealOrderProof::LogCut { multiplier } => {
+            return super::log_cut::check(&var, step, *multiplier, submitted);
+        }
         RealOrderProof::Direct(w) => w,
         RealOrderProof::LogLevel(w) => {
             let level = super::ineq_outer_log_verify::level(ctx.original_problem, &var)?;

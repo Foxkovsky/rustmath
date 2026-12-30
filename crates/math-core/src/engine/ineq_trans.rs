@@ -336,7 +336,7 @@ fn linear_symbolic_log(
     Ok(result.map(|outcome| super::ineq_steps::prepend(outcome, vec![guard])))
 }
 
-fn linear_log_intervals(
+pub(super) fn linear_log_intervals(
     positive_slope: bool,
     op: RelOp,
     x0: Expr,
@@ -402,6 +402,9 @@ pub(crate) fn transcendental_solve(
         return Ok(Some(out));
     }
     if !log && let Some(out) = super::ineq_real::solve(current, problem, var)? {
+        return Ok(Some(out));
+    }
+    if let Some(out) = super::log_cut::solve(current, problem, var) {
         return Ok(Some(out));
     }
     super::ineq_exp_v43::solve_exp_v43(current, problem, var)

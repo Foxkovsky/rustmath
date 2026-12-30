@@ -5,6 +5,32 @@ the native solver, editor and protocol service. No coverage percentage or
 wall time is a release gate. New measurements should retain the original
 questions, resource policies and unsuccessful outcomes.
 
+## Symbolic logarithmic thresholds in application traces
+
+Against `c1277428`, the power-product reduction and two-base
+change of variable retained all 6,822 verified results from 7,941
+requests. The signed exponents are now checked as polynomial
+identities. The fallback that rounded an exponential of floating
+point logarithms to a nearby fraction was removed.
+
+Two additional runs used seeds 301230 and 301231. Each generated
+720 inequalities using translated powers through degree eight,
+products, fractional exponents and signed logarithmic sums. The
+first run went from 172 proved, 238 numeric and 310 unresolved to
+720 proved. The second went from 178 proved, 236 numeric and 306
+unresolved to 720 proved. An independent 84-digit calculation
+checked the number, order, inclusion and values of endpoints and
+tested the original signs at 6,778 and 6,752 probes respectively.
+These comparisons are regression tests. Proof comes from the
+exact checking of the proposed cut and its full preimage.
+
+This step added a net 462 lines to `math-core/src`. The release
+command-line executable on the same host grew from 42,644,976 to
+42,734,864 bytes. Its incremental release build took 98 seconds.
+The independent checker stayed at 19,079 lines and 23 packages.
+Symbolic endpoints in these traces do not add a standalone proof
+format or change the native certified count.
+
 ## Excluding unreachable thresholds between powers
 
 Against `d6a236a1`, common handling of numerator, denominator and

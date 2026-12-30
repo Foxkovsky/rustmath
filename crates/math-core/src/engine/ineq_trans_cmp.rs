@@ -273,16 +273,15 @@ pub(super) fn affine_single_log(
     Some((eff_op, arg, base, rat_expr(&rhs)))
 }
 
-fn scaled_log_term(expr: &Expr) -> Option<(Rat, Expr, Expr)> {
+pub(super) fn scaled_log_term(expr: &Expr) -> Option<(Rat, Expr, Expr)> {
     if let Some((arg, base)) = log_node(expr) {
         return Some((Rat::one(), arg, base));
     }
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
+    let mut items = Vec::new();
+    super::ineq_trans_rad::flatten_mul(expr, &mut items);
     let (mut coeff, mut found) = (Rat::one(), None);
     for item in items {
-        if let Some(r) = crate::canon::eval::as_rat(item) {
+        if let Some(r) = super::exp_subst_common::eval_const_rat(item) {
             coeff = coeff.checked_mul(&r).ok()?;
         } else if found.is_none()
             && let Some(pair) = log_node(item)
@@ -311,7 +310,7 @@ fn log_node(expr: &Expr) -> Option<(Expr, Expr)> {
     }
 }
 
-fn flatten_add_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
+pub(super) fn flatten_add_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
     match expr {
         Expr::Add(items) => {
             for item in items {

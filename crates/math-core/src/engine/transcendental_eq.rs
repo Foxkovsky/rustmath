@@ -1,7 +1,7 @@
 //! Exponential equation solving for the M2 engine.
 
 use super::alg_eq::{self, difference, equation_parts};
-use super::poly_extract::{self, num_error, rat_expr};
+use super::poly_extract::{self, rat_expr};
 use crate::ast::{Domain, Expr, Interval, MathConst, RelOp, Root, SymbolId, Unsupported};
 use crate::canon::canon;
 use crate::canon::surd::QuadSurd;
@@ -383,24 +383,9 @@ fn different_base_root(
     let (Some(b1), Some(b2)) = (const_rational(b1), const_rational(b2)) else {
         return Ok(None);
     };
-    let Some(base) = power_ratio(&b1, &p, &b2, &r) else {
-        return Ok(None);
-    };
-    let Some(argument) = power_ratio(&b2, &s, &b1, &q) else {
-        return Ok(None);
-    };
-    if base.is_one() || !base.is_positive() || !argument.is_positive() {
-        return Ok(None);
-    }
-    let (base, argument) = if base < Rat::one() {
-        let inverse_base = Rat::one().checked_div(&base).map_err(num_error)?;
-        let inverse_argument = Rat::one().checked_div(&argument).map_err(num_error)?;
-        (inverse_base, inverse_argument)
-    } else {
-        (base, argument)
-    };
-    let root = canon(&Expr::log(rat_expr(&argument), rat_expr(&base)))?;
-    Ok(Some(root))
+    super::log_cut::threshold(&[(b1, p, q), (b2, r.neg_val(), s.neg_val())])
+        .map(|cut| canon(&cut.level()))
+        .transpose()
 }
 
 fn affine_coefficients(expr: &Expr, var: &SymbolId) -> Result<Option<(Rat, Rat)>, Unsupported> {
@@ -416,12 +401,6 @@ fn affine_coefficients(expr: &Expr, var: &SymbolId) -> Result<Option<(Rat, Rat)>
 }
 
 /// `base^exponent / divisor^divisor_exponent` when both powers are rational.
-fn power_ratio(base: &Rat, exponent: &Rat, divisor: &Rat, other: &Rat) -> Option<Rat> {
-    let top = rat_power(base, exponent)?;
-    let bottom = rat_power(divisor, other)?;
-    top.checked_div(&bottom).ok()
-}
-
 fn rat_power(base: &Rat, exponent: &Rat) -> Option<Rat> {
     if !exponent.is_integer() {
         return None;

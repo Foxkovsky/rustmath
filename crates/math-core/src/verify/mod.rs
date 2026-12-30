@@ -130,6 +130,7 @@ mod limit_taylor;
 pub(crate) mod lin_elim_ineq_verify;
 mod log_atom_subst_verify;
 mod log_atom_verify;
+mod log_cut;
 mod log_eq_reduce_ext;
 mod log_eq_reduce_verify;
 mod log_normal;

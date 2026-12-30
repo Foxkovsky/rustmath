@@ -11,7 +11,7 @@ use crate::num::Rat;
 use super::dom::{CritPt, RawSet, build_cells_from_crits, eval_const_f64};
 use super::log_aux::{
     try_change_to_common_base, try_log_quotient_ratio, try_same_arg_dual_base,
-    try_scaled_const_log_absorb, try_shifted_dual_base_log, try_two_const_base_same_arg,
+    try_scaled_const_log_absorb, try_shifted_dual_base_log,
 };
 use super::norm::{expr_same, log_arg_base, presimplify};
 use super::poly::{diff_expr, flatten_add, flatten_mul, mul_expr, sum_expr};
@@ -56,9 +56,6 @@ pub(super) fn try_solve_log(
         return Some((set, rule, method));
     }
     if let Some(set) = try_scaled_const_log_absorb(raw_input, op, left, right, var, depth) {
-        return Some((set, rule, method));
-    }
-    if let Some(set) = try_two_const_base_same_arg(raw_input, op, left, right, var, depth) {
         return Some((set, rule, method));
     }
     if let Some(set) = try_shifted_dual_base_log(raw_input, op, left, right, var, depth) {

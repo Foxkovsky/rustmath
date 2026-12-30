@@ -115,6 +115,12 @@ impl OdeStepKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RealOrderProof {
+    /// An exact reduction to `y ⋚ log_B(C)` with a symbolic endpoint.
+    /// The verifier checks the reduction and preimage against the original input.
+    LogCut {
+        /// Signed denominator clearing factor. A negative sign reverses the order.
+        multiplier: i32,
+    },
     /// Compare the original operands.
     Direct(math_cert::real::Witness),
     /// Compare a positive logarithmic argument with its reconstructed level.

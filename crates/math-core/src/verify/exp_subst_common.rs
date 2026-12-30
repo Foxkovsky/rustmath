@@ -147,8 +147,9 @@ fn decompose_exp_product(
     scale: &Expr,
     map: &mut BTreeMap<i64, Vec<Expr>>,
     exponent: &impl Fn(&Expr) -> bool,
+    atom: fn(&Expr) -> Option<Rat>,
 ) -> Option<()> {
-    if let Some(r) = eval_const_exp_rat(expr, 0) {
+    if let Some(r) = atom(expr) {
         for (p, m) in rat_prime_vec(&r)? {
             map.entry(p)
                 .or_default()
@@ -159,21 +160,23 @@ fn decompose_exp_product(
     match expr {
         Expr::Mul(xs) => xs
             .iter()
-            .try_for_each(|i| decompose_exp_product(i, scale, map, exponent)),
+            .try_for_each(|i| decompose_exp_product(i, scale, map, exponent, atom)),
         Expr::Pow(b, e) if exponent(e) => decompose_exp_product(
             b,
             &Expr::mul(vec![scale.clone(), e.as_ref().clone()]),
             map,
             exponent,
+            atom,
         ),
         Expr::Func(FuncKind::Sqrt, args) if args.len() == 1 => decompose_exp_product(
             &args[0],
             &Expr::mul(vec![Expr::rat(1, 2), scale.clone()]),
             map,
             exponent,
+            atom,
         ),
         Expr::Func(FuncKind::Root, args) if args.len() == 2 => {
-            let n = eval_const_exp_rat(&args[0], 0)?;
+            let n = atom(&args[0])?;
             let ni = n
                 .is_integer()
                 .then(|| n.numer().to_i64())
@@ -184,6 +187,7 @@ fn decompose_exp_product(
                 &Expr::mul(vec![Expr::rat(1, ni), scale.clone()]),
                 map,
                 exponent,
+                atom,
             )
         }
         _ => None,
@@ -195,9 +199,18 @@ pub(super) fn prime_terms(
     right: &Expr,
     exponent: impl Fn(&Expr) -> bool,
 ) -> Option<BTreeMap<i64, Vec<Expr>>> {
+    prime_terms_by(left, right, exponent, |expr| eval_const_exp_rat(expr, 0))
+}
+
+pub(super) fn prime_terms_by(
+    left: &Expr,
+    right: &Expr,
+    exponent: impl Fn(&Expr) -> bool,
+    atom: fn(&Expr) -> Option<Rat>,
+) -> Option<BTreeMap<i64, Vec<Expr>>> {
     let mut terms = BTreeMap::new();
-    decompose_exp_product(left, &Expr::int(1), &mut terms, &exponent)?;
-    decompose_exp_product(right, &Expr::int(-1), &mut terms, &exponent)?;
+    decompose_exp_product(left, &Expr::int(1), &mut terms, &exponent, atom)?;
+    decompose_exp_product(right, &Expr::int(-1), &mut terms, &exponent, atom)?;
     Some(terms)
 }
 

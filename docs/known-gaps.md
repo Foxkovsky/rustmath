@@ -292,6 +292,28 @@ linear logarithm reduction requires a logarithm of the variable itself
 before using its positivity. A logarithm of a square alone allows
 negative inputs.
 
+For inequalities, a separate trace can propose a single symbolic cut
+`y ⋚ log_B(C)` with rational `B > 1` and `C > 0`. For positive power
+products `L, R` it finds a coordinate `y = (x−h)^n` of degree one
+through eight. The checker verifies `(L/R)^s C = B^y` on the original
+expression by checking that the polynomial exponent of every prime
+in the quotient vanishes. It descends through products, powers with
+total polynomial exponents and positive roots. It rejects nonpositive
+factors, including any that could cancel in the quotient. A negative
+integer `s` reverses the order. The sign of `C−1` and parity of `n`
+determine the number and order of all preimages.
+
+For a signed sum of logarithms, the log arguments must be the target
+itself and the original domain must require `x > 0`. After reversing
+bases below one, the two distinct rational bases are `g,h > 1`.
+For `s(L−R) = p log_g(x) + q log_h(x) − d`, multiplication by `ln h`
+gives `y ln B − ln C` with `y = log_g(x)`, `B = h^p g^q` and `C = h^d`.
+Replay checks the exact powers and both interval boundaries. Both
+routes limit `|s|` to 16. A combined base of one, exhausted rational
+arithmetic or an unsupported factorization can leave the trace
+undecided. This proof supplies a verified trace only. Standalone
+real-line certificates still require algebraic endpoints.
+
 Two homogeneous forms of equal degree 2 through 8 with a nonzero
 right side now share [one direction reduction](ALGEBRA.md#real-scales-of-binary-forms).
 It replaces the separate symmetric cubic, quartic difference and

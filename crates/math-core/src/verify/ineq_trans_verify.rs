@@ -144,15 +144,21 @@ fn parse_affine_log(op: RelOp, left: &Expr, right: &Expr) -> Option<(RelOp, Expr
 }
 
 fn scaled_log(expr: &Expr) -> Option<(Rat, Expr, Expr)> {
+    scaled_log_by(expr, exact_eval::constant_rational)
+}
+
+pub(super) fn scaled_log_by(
+    expr: &Expr,
+    rational: fn(&Expr) -> Option<Rat>,
+) -> Option<(Rat, Expr, Expr)> {
     if let Some((arg, base)) = log_parts(expr) {
         return Some((Rat::one(), arg.clone(), base));
     }
-    let Expr::Mul(items) = expr else {
-        return None;
-    };
+    let mut items = Vec::new();
+    super::exp_subst_eval::flatten_mul_expr(expr, &mut items);
     let (mut coeff, mut found) = (Rat::one(), None);
-    for item in items {
-        if let Some(val) = exact_eval::constant_rational(item) {
+    for item in &items {
+        if let Some(val) = rational(item) {
             coeff = coeff.checked_mul(&val).ok()?;
         } else if found.is_none()
             && let Some((a, b)) = log_parts(item)
@@ -166,7 +172,7 @@ fn scaled_log(expr: &Expr) -> Option<(Rat, Expr, Expr)> {
     Some((coeff, arg, base))
 }
 
-fn flatten_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
+pub(super) fn flatten_signed<'a>(expr: &'a Expr, sign: i8, out: &mut Vec<(i8, &'a Expr)>) {
     match expr {
         Expr::Add(items) => {
             for item in items {
@@ -209,7 +215,12 @@ fn has_positive_guard(ctx: &VerificationContext<'_>, argument: &Expr) -> bool {
         })
 }
 
-fn build_expected(positive_slope: bool, op: RelOp, x0: Expr, x1: Expr) -> Vec<(Bound, Bound)> {
+pub(super) fn build_expected(
+    positive_slope: bool,
+    op: RelOp,
+    x0: Expr,
+    x1: Expr,
+) -> Vec<(Bound, Bound)> {
     if positive_slope {
         match op {
             RelOp::Lt => vec![(Bound::open(x0), Bound::open(x1))],

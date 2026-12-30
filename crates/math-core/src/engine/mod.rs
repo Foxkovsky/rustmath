@@ -140,6 +140,7 @@ mod limits_seq_squeeze;
 mod limits_sum;
 mod lin_elim_ineq;
 mod log_atom_subst;
+mod log_cut;
 mod log_eq;
 mod log_eq_ext;
 mod log_eq_reduce;

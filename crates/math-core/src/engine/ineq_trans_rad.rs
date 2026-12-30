@@ -88,7 +88,7 @@ fn flatten_signed(expr: &Expr, sign: i8, out: &mut Vec<(i8, Expr)>) {
     }
 }
 
-fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+pub(super) fn flatten_mul<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     match expr {
         Expr::Mul(items) => items.iter().for_each(|i| flatten_mul(i, out)),
         other => out.push(other),

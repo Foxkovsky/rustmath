@@ -317,67 +317,6 @@ pub(super) fn try_scaled_const_log_absorb(
     build_cells_from_crits(raw_input, op, left, right, var, collect_endpoints(&sub))
 }
 
-/// Solves `c1*log_{b1}(A) + c2*log_{b2}(A) op d` when `exp(d / (c1/ln b1 + c2/ln b2))`
-/// is an exact verified rational `r`.
-pub(super) fn try_two_const_base_same_arg(
-    raw_input: &Expr,
-    op: RelOp,
-    left: &Expr,
-    right: &Expr,
-    var: &SymbolId,
-    depth: usize,
-) -> Option<RawSet> {
-    let diff = diff_expr(left, right);
-    let mut terms = Vec::new();
-    flatten_add(&diff, &mut terms);
-    let (mut arg, mut k_sum, mut d_terms) = (None::<Expr>, 0.0_f64, Vec::new());
-    let mut log_cnt = 0usize;
-    for t in terms {
-        if let Some((c, a, b)) = split_scaled_log(t, var) {
-            if b.free_symbols().contains(var) {
-                return None;
-            }
-            let bv = eval_const_f64(&b)?;
-            if bv <= 0.0 || (bv - 1.0).abs() <= 1e-12 {
-                return None;
-            }
-            match &arg {
-                None => arg = Some(a),
-                Some(prev) if expr_same(prev, &a, var) => {}
-                Some(_) => return None,
-            }
-            k_sum += super::eval_num::rat_to_f64(&c)? / bv.ln();
-            log_cnt += 1;
-        } else if !t.free_symbols().contains(var) {
-            d_terms.push(t.clone());
-        } else {
-            return None;
-        }
-    }
-    if log_cnt < 2 || k_sum.abs() <= 1e-12 {
-        return None;
-    }
-    let d_val = eval_const_f64(&sum_expr(d_terms))?;
-    let target = (-d_val / k_sum).exp();
-    let r = snap_pos_rat(target)?;
-    let eff_op = if k_sum > 0.0 { op } else { op.converse() };
-    let (sub, _, _) = solve_sub(raw_input, eff_op, &arg?, &rat_expr(&r), var, depth + 1)?;
-    build_cells_from_crits(raw_input, op, left, right, var, collect_endpoints(&sub))
-}
-
-fn snap_pos_rat(v: f64) -> Option<Rat> {
-    if !v.is_finite() || v <= 0.0 || v > 100.0 {
-        return None;
-    }
-    for q in 1i64..=12 {
-        let p = (v * (q as f64)).round() as i64;
-        if (1..=100).contains(&p) && (v - (p as f64) / (q as f64)).abs() <= 1e-10 * (1.0 + v) {
-            return Rat::new(crate::num::Int::from_i64(p), crate::num::Int::from_i64(q)).ok();
-        }
-    }
-    None
-}
-
 /// Solves `log_{b1}(f + c) = log_{b2}(f)` (`b1 > b2 > 1, c > 0`) via unique
 /// monotone power root `b1^u - b2^u = c` for small integer `u`.
 pub(super) fn try_shifted_dual_base_log(
